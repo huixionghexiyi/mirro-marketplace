@@ -41,7 +41,7 @@ import {
 export const name = 'mirro-source-gmail'
 export const inject = ['mirro']
 export const SOURCE_ID = 'gmail'
-export const PLUGIN_VERSION = '0.2.0'
+export const PLUGIN_VERSION = '0.2.1'
 
 const GMAIL_API_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me'
 const GOOGLE_AUTH_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth'
