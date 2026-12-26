@@ -20,7 +20,6 @@
   .dot { width: 7px; height: 7px; border-radius: 50%; background: #8e8e93; flex-shrink: 0; }
   .dot.ok { background: #34c759; } .dot.warn { background: #ff9f0a; } .dot.err { background: #ff3b30; }
 
-  /* 3-step guided setup */
   .step-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
   .step { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; }
   .step-num {
@@ -37,7 +36,7 @@
   .field { display: flex; flex-direction: column; gap: 5px; }
   .field label { font-size: 12px; font-weight: 500; color: var(--ink, #1d1d1f); }
   .input-wrap { position: relative; display: flex; align-items: center; }
-  input, textarea, select {
+  input, select {
     width: 100%; padding: 8px 11px; border-radius: 9px;
     border: 1px solid var(--line-light, #d8d8de); background: var(--sidebar, #f2f2f7);
     color: var(--ink, #1d1d1f); font: inherit; font-size: 13px;
@@ -49,8 +48,7 @@
     color: var(--ink-sec, #6e6e73); font-size: 11.5px; cursor: pointer;
   }
   .toggle-vis:hover { color: var(--ink, #1d1d1f); background: var(--card, #fff); }
-  textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; resize: vertical; }
-  input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible {
+  input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible {
     outline: 2px solid var(--accent, #007aff); outline-offset: 2px;
   }
   input[aria-invalid="true"] { border-color: #ff3b30; }
@@ -79,7 +77,6 @@
   .tip { padding: 10px 12px; border-radius: 9px; background: var(--sidebar, #f2f2f7); font-size: 12px; color: var(--ink-sec, #6e6e73); line-height: 1.55; }
   .err { padding: 9px 12px; border-radius: 9px; background: rgba(255,59,48,.08); border: 1px solid rgba(255,59,48,.24); font-size: 12px; color: #d70015; word-break: break-word; }
 
-  /* Progressive disclosure (<details>) per modern-web-guidance */
   details.panel {
     background: var(--card, #ffffff); border: 1px solid var(--line-light, #e5e5ea); border-radius: 13px; overflow: hidden;
   }
@@ -117,7 +114,6 @@
     status: null,
     busy: false,
     err: '',
-    authWaiting: false,
     openedGooglePage: false,
     showPass: false,
     draftEmail: '',
@@ -137,12 +133,6 @@
     }
     render();
   }
-
-  bridge.onEvent('gmail:auth', () => {
-    state.authWaiting = false;
-    bridge.toast('Gmail OAuth 授权成功');
-    void load(true);
-  });
 
   function readOpts() {
     const val = (id, fallback = '') => {
@@ -175,7 +165,7 @@
     const ex = st.extra || {};
     const isConnected = r.state === 'ready' && Boolean(ex.logged_in);
     const dotCls = r.state === 'ready' ? 'ok' : r.state === 'error' ? 'err' : 'warn';
-    const badgeLabel = r.state === 'ready' ? '已连接' : r.state === 'not_logged_in' ? '待授权' : r.state === 'error' ? '连接异常' : '未连接';
+    const badgeLabel = r.state === 'ready' ? '已连接' : r.state === 'error' ? '连接异常' : '未连接';
     const passDigits = cleanPassLen(state.draftPass);
     const step1Done = Boolean((state.draftEmail || '').includes('@'));
     const step2Done = state.openedGooglePage || passDigits >= 16 || Boolean(ex.has_app_password);
@@ -341,40 +331,7 @@
       </details>
     `;
 
-    const oauthPanel = `
-      <details class="panel" ${ex.auth_mode === 'oauth' && ex.client_id && !isConnected ? 'open' : ''}>
-        <summary>
-          <span>高级：自建 Google Cloud OAuth 2.0 登录</span>
-          <span class="sum-meta">仅开发者可选</span>
-        </summary>
-        <div class="details-body">
-          <div class="meta">仅在你有自己的 Google Cloud 项目且已启用 Gmail API 时使用；普通用户无需配置此项。</div>
-          ${ex.oauth_callback_url ? `
-          <div class="field">
-            <label>授权回调 URI</label>
-            <div class="row">
-              <code style="flex:1">${esc(ex.oauth_callback_url)}</code>
-              <button id="btn-copy-cb" type="button">复制</button>
-            </div>
-          </div>` : ''}
-          <div class="field">
-            <label for="f-client">OAuth Client ID（或整段 credentials.json）</label>
-            <textarea id="f-client" rows="2" placeholder="xxxx.apps.googleusercontent.com 或粘贴 credentials.json">${esc(ex.client_id || '')}</textarea>
-          </div>
-          <div class="field">
-            <label for="f-secret">Client Secret（可选）</label>
-            <input id="f-secret" type="password" placeholder="${ex.has_client_secret ? '已配置，留空保持不变' : '可选'}" />
-          </div>
-          <div class="row">
-            <button type="button" id="btn-auth" class="primary" ${state.busy ? 'disabled' : ''}>
-              ${state.authWaiting ? '等待浏览器授权…（点此重试）' : '保存并打开 Google OAuth 授权'}
-            </button>
-          </div>
-        </div>
-      </details>
-    `;
-
-    root.innerHTML = mainCard + policyPanel + oauthPanel;
+    root.innerHTML = mainCard + policyPanel;
 
     const emailInput = document.getElementById('f-email');
     const passInput = document.getElementById('f-app-pass');
@@ -453,7 +410,6 @@
       try {
         state.status = await bridge.call('saveSettings', {
           ...readOpts(),
-          auth_mode: 'app_password',
           account_email: email,
           app_password: pass,
           test_after_save: true,
@@ -477,29 +433,6 @@
       try {
         state.status = await bridge.call('saveSettings', readOpts());
         bridge.toast('已保存抓取策略');
-      } catch (e) { state.err = e.message || String(e); }
-      finally { state.busy = false; render(); }
-    });
-
-    document.getElementById('btn-copy-cb')?.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(ex.oauth_callback_url); bridge.toast('已复制回调 URI'); } catch {}
-    });
-
-    document.getElementById('btn-auth')?.addEventListener('click', async () => {
-      state.busy = true; state.err = ''; render();
-      try {
-        const clientInput = (document.getElementById('f-client')?.value ?? '').trim();
-        const clientSecret = (document.getElementById('f-secret')?.value ?? '').trim();
-        await bridge.call('saveSettings', {
-          ...readOpts(),
-          auth_mode: 'oauth',
-          client_input: clientInput,
-          client_secret: clientSecret,
-        });
-        const res = await bridge.call('startAuth', {});
-        state.authWaiting = true;
-        await bridge.openExternal(res.authUrl);
-        bridge.toast('已在浏览器打开 Google 授权页，完成后自动返回');
       } catch (e) { state.err = e.message || String(e); }
       finally { state.busy = false; render(); }
     });

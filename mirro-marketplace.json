@@ -126,14 +126,14 @@
     {
       "id": "gmail",
       "pkg": "@mirro-community/source-gmail",
-      "version": "0.2.1",
+      "version": "0.3.0",
       "title": "Gmail 邮箱",
-      "description": "免 JSON / 免 Google Cloud 接入 Gmail：默认使用 16 位应用专用密码只读直连 IMAP（兼容可选 OAuth），增量保留邮件正文与小尺寸图片，大图与非图片文件附件不下载，仅保留附件信息与原始 Gmail 链接。",
+      "description": "免 JSON / 免 Google Cloud 接入 Gmail：通过 16 位应用专用密码只读直连 IMAP，增量保留邮件正文与小尺寸图片，大图与非图片文件附件不下载，仅保留附件信息与原始 Gmail 链接。",
       "badge": "GM",
       "accentColor": "#EA4335",
       "category": "mail",
       "uiMode": "custom",
-      "driver": "纯 ESM · 免 JSON 应用专用密码 IMAP（零外部依赖，兼容 OAuth）",
+      "driver": "纯 ESM · 应用专用密码 IMAP 只读直连（零外部依赖，免 JSON）",
       "capabilities": [
         "pull",
         "time_range",
