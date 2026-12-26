@@ -1,10 +1,18 @@
 /**
- * @mirro-community/source-gmail
- * Zero-dependency Gmail REST API v1 collector for Mirro on DSH.
+ * @mirro-community/source-gmail (v0.2.0)
+ * Zero-dependency Gmail collector for Mirro on DSH.
+ *
+ * Authentication modes:
+ *  1. `app_password` (DEFAULT — Zero JSON, Zero Google Cloud):
+ *     Connects directly to `imap.gmail.com:993` over TLS (auto-detecting local HTTP/SOCKS5 proxy)
+ *     using Gmail's 16-character App Password + read-only `EXAMINE` + `BODY.PEEK[...]` +
+ *     Gmail native `X-GM-RAW` / `X-GM-MSGID` / `X-GM-THRID` / `X-GM-LABELS` + `BODYSTRUCTURE`.
+ *  2. `oauth` (Optional advanced mode):
+ *     Gmail REST API v1 + OAuth 2.0 PKCE (`gmail.readonly`) for users who already have a GCP OAuth client.
  *
  * Storage policy (by design):
  *  - Text: Subject, sender/recipients, original Gmail web URL, and cleaned plain-text body.
- *  - Images (`image/*`): Only small images (`<= max_image_mb`, default 2 MB) are downloaded and
+ *  - Images (`image/*`): Only small images (`<= max_image_mb`, default 2 MB) are fetched and
  *    saved into Mirro's SHA-256 deduplicated media store via `media_paths`. Oversized images are
  *    NOT downloaded and instead referenced with filename, size, and the original Gmail URL.
  *  - Non-image file attachments (PDF, Office, ZIP, audio/video, etc.): NEVER downloaded locally;
@@ -17,6 +25,14 @@ import https from 'node:https'
 import { dirname, extname, join, resolve } from 'node:path'
 import tls from 'node:tls'
 import { fileURLToPath } from 'node:url'
+import {
+  GmailImapClient,
+  decodeCharsetBuffer,
+  decodeTransferEncoding,
+  detectProxyUrl,
+  normalizeAppPassword,
+  parseRawHeaders,
+} from './imap-client.js'
 
 /** @typedef {import('../../sdk/mirro-sdk.d.ts').MirroCordisContext} MirroCordisContext */
 /** @typedef {import('../../sdk/mirro-sdk.d.ts').MirroSourcePlugin} MirroSourcePlugin */
@@ -25,6 +41,7 @@ import { fileURLToPath } from 'node:url'
 export const name = 'mirro-source-gmail'
 export const inject = ['mirro']
 export const SOURCE_ID = 'gmail'
+export const PLUGIN_VERSION = '0.2.0'
 
 const GMAIL_API_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me'
 const GOOGLE_AUTH_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth'
@@ -37,6 +54,7 @@ const DEFAULT_MAX_IMAGE_MB = 2
 const MAX_BODY_CHARS = 7000
 const HTTP_TIMEOUT_MS = 20_000
 const FETCH_CONCURRENCY = 4
+const IMAP_META_BATCH = 20
 
 const LABEL_NAMES = {
   INBOX: '收件箱',
@@ -132,25 +150,13 @@ export function parseGoogleCredentialsInput(raw) {
   return { clientId: t, clientSecret: null }
 }
 
-function resolveProxyUrl(explicitProxy) {
-  const p = typeof explicitProxy === 'string' ? explicitProxy.trim() : ''
-  if (p) return p
-  return (
-    process.env.HTTPS_PROXY?.trim() ||
-    process.env.https_proxy?.trim() ||
-    process.env.HTTP_PROXY?.trim() ||
-    process.env.http_proxy?.trim() ||
-    ''
-  )
-}
-
 /**
- * Zero-dependency proxy-aware HTTPS request helper (supports HTTP CONNECT tunnel).
+ * Zero-dependency proxy-aware HTTPS request helper (supports HTTP CONNECT tunnel & macOS system proxy).
  */
 export function defaultHttpRequest(urlStr, opts = {}) {
   const { method = 'GET', headers = {}, body = null, proxyUrl = '', timeoutMs = HTTP_TIMEOUT_MS, signal } = opts
   const target = new URL(urlStr)
-  const proxy = resolveProxyUrl(proxyUrl)
+  const proxy = detectProxyUrl(proxyUrl)
 
   return new Promise((resolveReq, rejectReq) => {
     if (signal?.aborted) {
@@ -279,15 +285,15 @@ function parseFromHeader(raw) {
   return { display: s, email: s.includes('@') ? s : '' }
 }
 
-export function buildGmailWebUrl(messageId, accountEmail = '') {
+export function buildGmailWebUrl(messageOrThreadId, accountEmail = '') {
   const base = accountEmail
-    ? `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(accountEmail)}#all/${encodeURIComponent(messageId)}`
-    : `https://mail.google.com/mail/u/0/#all/${encodeURIComponent(messageId)}`
+    ? `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(accountEmail)}#all/${encodeURIComponent(messageOrThreadId)}`
+    : `https://mail.google.com/mail/u/0/#all/${encodeURIComponent(messageOrThreadId)}`
   return base
 }
 
 /**
- * Recursively walk a Gmail message MIME payload and split into:
+ * Recursively walk a Gmail REST API message MIME payload and split into:
  *  - plain/html text bodies
  *  - image parts (`image/*`) with metadata & attachmentId/inline data
  *  - non-image file attachments (metadata ONLY, never downloaded)
@@ -341,7 +347,6 @@ export function parseGmailMessage(msg, accountEmail = '') {
       return
     }
 
-    // Any non-image named file or external attachment -> metadata ONLY (never download!)
     if (filename || attachmentId) {
       files.push({
         filename: filename || 'unnamed-attachment',
@@ -465,10 +470,45 @@ function resolveCutoffMs(params) {
   return days > 0 ? Date.now() - days * 86_400_000 : null
 }
 
+function buildEffectiveQuery(baseQuery, params, prevState) {
+  const cutoffMs = resolveCutoffMs(params)
+  let effectiveAfterMs = cutoffMs
+  if (!params?.all && !params?.since && !params?.days && prevState?.lastInternalDateMs) {
+    const overlapMs = Number(prevState.lastInternalDateMs) - 3600_000
+    if (effectiveAfterMs === null || overlapMs > effectiveAfterMs) {
+      effectiveAfterMs = overlapMs
+    }
+  }
+
+  const queryParts = [baseQuery]
+  if (effectiveAfterMs !== null && effectiveAfterMs > 0) {
+    queryParts.push(`after:${Math.floor(effectiveAfterMs / 1000)}`)
+  }
+  if (params?.until) {
+    const untilMs = Date.parse(params.until)
+    if (Number.isFinite(untilMs)) {
+      queryParts.push(`before:${Math.ceil(untilMs / 1000)}`)
+    }
+  }
+  return queryParts.filter(Boolean).join(' ')
+}
+
+function resolveAuthMode(cfg, hasAppPassword, hasOAuthToken) {
+  if (cfg.auth_mode === 'oauth' || cfg.auth_mode === 'app_password') {
+    return cfg.auth_mode
+  }
+  if (hasAppPassword) return 'app_password'
+  if (hasOAuthToken || (typeof cfg.client_id === 'string' && cfg.client_id.trim())) {
+    return 'oauth'
+  }
+  return 'app_password'
+}
+
 /** @returns {MirroSourcePlugin} */
 export function createGmailPlugin(opts = {}) {
   const uiDir = opts.uiDir ?? locateUiDir()
   const httpRequest = opts.httpRequest ?? defaultHttpRequest
+  const imapConnect = opts.imapConnect ?? (connectOpts => GmailImapClient.connect(connectOpts))
 
   function pendingAuthFile(ctx) {
     return join(ctx.dataDir, 'oauth-pending.json')
@@ -487,7 +527,7 @@ export function createGmailPlugin(opts = {}) {
     const clientSecret = await ctx.secrets.get('client_secret')
     if (!refresh || !clientId) {
       if (access) return access
-      throw new Error('Gmail 尚未完成授权，请先点击「连接 Google 账号」登录')
+      throw new Error('Gmail OAuth 尚未完成授权，请使用「应用专用密码」或完成 Google OAuth 登录')
     }
     const body = new URLSearchParams({
       grant_type: 'refresh_token',
@@ -537,34 +577,75 @@ export function createGmailPlugin(opts = {}) {
     return JSON.parse(resp.text)
   }
 
+  async function testImapConnection(accountEmail, appPassword, proxyUrl, signal) {
+    const client = await imapConnect({ proxyUrl, signal })
+    try {
+      await client.authenticatePlain(accountEmail, appPassword, signal)
+      const mailbox = await client.findAllMailMailbox(signal)
+      const info = await client.examineMailbox(mailbox, signal)
+      return { emailAddress: accountEmail, messagesTotal: info.exists, mailbox }
+    } finally {
+      await client.close()
+    }
+  }
+
   async function buildStatus(ctx, force = false) {
     const cfg = await ctx.config.pluginConfig()
     const clientId = typeof cfg.client_id === 'string' ? cfg.client_id.trim() : ''
     const hasSecret = await ctx.secrets.has('client_secret')
     const hasRefresh = await ctx.secrets.has('refresh_token')
     const hasAccess = await ctx.secrets.has('access_token')
+    const hasAppPassword = await ctx.secrets.has('app_password')
+    const authMode = resolveAuthMode(cfg, hasAppPassword, hasRefresh || hasAccess)
     const accountEmail = typeof cfg.account_email === 'string' ? cfg.account_email.trim() : ''
     const query = typeof cfg.query === 'string' && cfg.query.trim() ? cfg.query.trim() : DEFAULT_QUERY
     const maxMessages = Math.min(300, Math.max(5, Number(cfg.max_messages) || DEFAULT_MAX_MESSAGES))
     const maxImageMb = Math.min(10, Math.max(0.1, Number(cfg.max_image_mb) || DEFAULT_MAX_IMAGE_MB))
     const groupMode = cfg.group_mode === 'by_sender' ? 'by_sender' : 'by_label'
     const proxyUrl = typeof cfg.proxy_url === 'string' ? cfg.proxy_url.trim() : ''
+    const detectedProxy = detectProxyUrl(proxyUrl)
 
     let readiness
     let liveProfile = null
-    if (!clientId) {
-      readiness = { state: 'not_configured', message: '请先填写 Google OAuth Client ID（或粘贴 credentials.json）' }
-    } else if (!hasRefresh && !hasAccess) {
-      readiness = { state: 'not_logged_in', message: '已配置 OAuth Client，请点击「使用 Google 授权登录」' }
-    } else if (force) {
-      try {
-        liveProfile = await gmailGetJson(ctx, '/profile', proxyUrl)
-        readiness = { state: 'ready', message: `已连接 ${liveProfile.emailAddress || accountEmail || 'Gmail'}` }
-      } catch (err) {
-        readiness = { state: 'error', message: err instanceof Error ? err.message : String(err) }
+    let loggedIn = false
+
+    if (authMode === 'app_password') {
+      loggedIn = Boolean(accountEmail && hasAppPassword)
+      if (!accountEmail || !hasAppPassword) {
+        readiness = {
+          state: 'not_configured',
+          message: '填写 Gmail 邮箱与 16 位应用专用密码即可连接（无需 JSON 或 Google Cloud）',
+        }
+      } else if (force) {
+        try {
+          const appPassword = await ctx.secrets.get('app_password')
+          liveProfile = await testImapConnection(accountEmail, appPassword || '', proxyUrl)
+          readiness = {
+            state: 'ready',
+            message: `已连接 ${accountEmail}（IMAP · 共 ${liveProfile.messagesTotal} 封邮件）`,
+          }
+        } catch (err) {
+          readiness = { state: 'error', message: err instanceof Error ? err.message : String(err) }
+        }
+      } else {
+        readiness = { state: 'ready', message: `已连接 ${accountEmail}（应用专用密码 · IMAP）` }
       }
     } else {
-      readiness = { state: 'ready', message: accountEmail ? `已连接 ${accountEmail}` : '已授权 Gmail' }
+      loggedIn = hasRefresh || hasAccess
+      if (!clientId) {
+        readiness = { state: 'not_configured', message: '请切换为「应用专用密码（免 JSON）」或填写 OAuth Client ID' }
+      } else if (!loggedIn) {
+        readiness = { state: 'not_logged_in', message: '已配置 OAuth Client，请点击「使用 Google 授权登录」' }
+      } else if (force) {
+        try {
+          liveProfile = await gmailGetJson(ctx, '/profile', proxyUrl)
+          readiness = { state: 'ready', message: `已连接 ${liveProfile.emailAddress || accountEmail || 'Gmail'}` }
+        } catch (err) {
+          readiness = { state: 'error', message: err instanceof Error ? err.message : String(err) }
+        }
+      } else {
+        readiness = { state: 'ready', message: accountEmail ? `已连接 ${accountEmail}` : '已授权 Gmail' }
+      }
     }
 
     const syncCursorRaw = await ctx.cursors.get('gmail:sync_state').catch(() => null)
@@ -575,14 +656,16 @@ export function createGmailPlugin(opts = {}) {
 
     return {
       source: SOURCE_ID,
-      id: `${SOURCE_ID}/rest`,
+      id: `${SOURCE_ID}/${authMode === 'app_password' ? 'imap' : 'rest'}`,
       title: 'Gmail 邮箱',
       readiness,
-      version: '0.1.0',
+      version: PLUGIN_VERSION,
       extra: {
+        auth_mode: authMode,
+        has_app_password: hasAppPassword,
         client_id: clientId,
         has_client_secret: hasSecret,
-        logged_in: hasRefresh || hasAccess,
+        logged_in: loggedIn,
         account_email: liveProfile?.emailAddress || accountEmail || '',
         messages_total: liveProfile?.messagesTotal ?? null,
         oauth_callback_url: ctx.oauthCallbackUrl ?? '',
@@ -591,17 +674,527 @@ export function createGmailPlugin(opts = {}) {
         max_image_mb: maxImageMb,
         group_mode: groupMode,
         proxy_url: proxyUrl,
+        detected_proxy: detectedProxy,
         last_sync_at: lastSyncAt,
       },
     }
   }
 
+  async function pullViaImap(ctx, cfg, params, signal, onProgress, report) {
+    const accountEmail = typeof cfg.account_email === 'string' ? cfg.account_email.trim() : ''
+    const appPassword = await ctx.secrets.get('app_password')
+    if (!accountEmail || !appPassword) {
+      report.errors.push('请先在 Gmail 配置页填写邮箱地址与 16 位应用专用密码')
+      return report
+    }
+
+    const proxyUrl = typeof cfg.proxy_url === 'string' ? cfg.proxy_url.trim() : ''
+    const baseQuery = typeof cfg.query === 'string' && cfg.query.trim() ? cfg.query.trim() : DEFAULT_QUERY
+    const maxMessages = Math.min(300, Math.max(5, Number(cfg.max_messages) || DEFAULT_MAX_MESSAGES))
+    const maxImageMb = Math.min(10, Math.max(0.1, Number(cfg.max_image_mb) || DEFAULT_MAX_IMAGE_MB))
+    const maxImageBytes = Math.round(maxImageMb * 1024 * 1024)
+    const groupMode = cfg.group_mode === 'by_sender' ? 'by_sender' : 'by_label'
+
+    let prevState = null
+    const cursorRaw = await ctx.cursors.get('gmail:sync_state')
+    if (cursorRaw) {
+      try { prevState = JSON.parse(cursorRaw) } catch { prevState = null }
+    }
+
+    const q = buildEffectiveQuery(baseQuery, params, prevState)
+    onProgress({ conversation: 'Gmail', message: `正在连接 Gmail IMAP (${accountEmail})…`, inserted: 0, skipped: 0 })
+
+    let client
+    try {
+      client = await imapConnect({ proxyUrl, signal })
+      await client.authenticatePlain(accountEmail, appPassword, signal)
+      const mailbox = await client.findAllMailMailbox(signal)
+      await client.examineMailbox(mailbox, signal)
+    } catch (err) {
+      try { await client?.close() } catch { /* ignore */ }
+      report.errors.push(err instanceof Error ? err.message : String(err))
+      return report
+    }
+
+    const stagingDir = join(ctx.dataDir, 'staging', `imap-${Date.now().toString(36)}`)
+    mkdirSync(stagingDir, { recursive: true })
+    const channelsSeen = new Set()
+    let maxInternalDateMs = Number(prevState?.lastInternalDateMs) || 0
+
+    try {
+      onProgress({ conversation: 'Gmail', message: `正在检索邮件 (${q})…`, inserted: 0, skipped: 0 })
+      const allUids = await client.searchGmRaw(q, signal)
+      if (allUids.length === 0) {
+        await ctx.cursors.set('gmail:sync_state', JSON.stringify({
+          email: accountEmail,
+          lastInternalDateMs: prevState?.lastInternalDateMs ?? Date.now(),
+          lastSyncAt: new Date().toISOString(),
+        }))
+        return report
+      }
+
+      // Take the latest maxMessages UIDs (newest first)
+      const targetUids = allUids.slice(-maxMessages).reverse()
+
+      // 1. Fetch lightweight metadata + BODYSTRUCTURE in batches (no attachment bytes downloaded!)
+      const metaList = []
+      for (let i = 0; i < targetUids.length; i += IMAP_META_BATCH) {
+        if (signal?.aborted) { report.cancelled = true; break }
+        const slice = targetUids.slice(i, i + IMAP_META_BATCH)
+        const batchMeta = await client.fetchMetadataBatch(slice, signal)
+        metaList.push(...batchMeta)
+      }
+
+      // Preserve newest-first order
+      metaList.sort((a, b) => b.internalMs - a.internalMs)
+
+      // 2. Skip already-ingested messages before downloading any bodies or images
+      const candidateExtIds = metaList.map(m => `gmail:${m.msgIdHex}`)
+      let existingSet = new Set()
+      if (typeof ctx.bridge?.existingExternalIds === 'function') {
+        try {
+          const hits = await ctx.bridge.existingExternalIds(SOURCE_ID, candidateExtIds)
+          if (Array.isArray(hits)) existingSet = new Set(hits)
+        } catch {
+          existingSet = new Set()
+        }
+      }
+
+      const toFetch = metaList.filter(m => !existingSet.has(`gmail:${m.msgIdHex}`))
+      report.skipped += metaList.length - toFetch.length
+
+      if (toFetch.length === 0) {
+        onProgress({ conversation: 'Gmail', message: '暂无新增邮件', inserted: 0, skipped: report.skipped })
+        await ctx.cursors.set('gmail:sync_state', JSON.stringify({
+          email: accountEmail,
+          lastInternalDateMs: prevState?.lastInternalDateMs ?? Date.now(),
+          lastSyncAt: new Date().toISOString(),
+        }))
+        return report
+      }
+
+      // 3. Fetch ONLY headers + text part + small images (<= maxImageBytes); NEVER fetch large images or non-image files!
+      for (let i = 0; i < toFetch.length; i++) {
+        if (signal?.aborted) { report.cancelled = true; break }
+        const meta = toFetch[i]
+        if (meta.internalMs > maxInternalDateMs) maxInternalDateMs = meta.internalMs
+
+        const chosenTextParts = meta.structure.plainParts.length > 0
+          ? meta.structure.plainParts.slice(0, 2)
+          : meta.structure.htmlParts.slice(0, 2)
+
+        const smallImages = []
+        const skippedImagesMeta = []
+        for (let imgIdx = 0; imgIdx < meta.structure.images.length; imgIdx++) {
+          const img = meta.structure.images[imgIdx]
+          const fname = img.filename || `image-${imgIdx + 1}${MIME_EXT[img.mimeType] || '.png'}`
+          if (img.size > maxImageBytes) {
+            skippedImagesMeta.push({ filename: fname, mimeType: img.mimeType, size: img.size })
+          } else {
+            smallImages.push({ ...img, filename: fname })
+          }
+        }
+
+        const sections = [
+          ...chosenTextParts.map(p => p.section),
+          ...smallImages.map(img => img.section),
+        ]
+
+        let fetched
+        try {
+          fetched = await client.fetchMessageParts(meta.uid, sections, signal)
+        } catch (err) {
+          report.errors.push(`邮件 UID ${meta.uid}: ${err instanceof Error ? err.message : String(err)}`)
+          continue
+        }
+
+        const headers = parseRawHeaders(fetched.headersBuf)
+        const subject = headers.subject || '(无主题)'
+        const fromRaw = headers.from || ''
+        const toRaw = headers.to || ''
+        const ccRaw = headers.cc || ''
+        const from = parseFromHeader(fromRaw)
+
+        const textChunks = []
+        for (const tp of chosenTextParts) {
+          const rawBuf = fetched.parts.get(tp.section)
+          if (!rawBuf || rawBuf.length === 0) continue
+          const decodedBytes = decodeTransferEncoding(rawBuf, tp.encoding)
+          const str = decodeCharsetBuffer(decodedBytes, tp.charset)
+          const cleaned = tp.mimeType === 'text/html' ? stripHtmlToText(str) : str.trim()
+          if (cleaned) textChunks.push(cleaned)
+        }
+        let bodyText = textChunks.join('\n\n').trim()
+        if (bodyText.length > MAX_BODY_CHARS) {
+          bodyText = `${bodyText.slice(0, MAX_BODY_CHARS - 1)}…`
+        }
+
+        const downloadedImagePaths = []
+        const downloadedImagesMeta = []
+        const batchTempFiles = []
+
+        for (let imgIdx = 0; imgIdx < smallImages.length; imgIdx++) {
+          const img = smallImages[imgIdx]
+          try {
+            const rawBuf = fetched.parts.get(img.section)
+            if (!rawBuf || rawBuf.length === 0) continue
+            const bytes = decodeTransferEncoding(rawBuf, img.encoding)
+            if (bytes.length === 0) continue
+            if (bytes.length > maxImageBytes) {
+              skippedImagesMeta.push({ filename: img.filename, mimeType: img.mimeType, size: bytes.length })
+              continue
+            }
+            const safeName = `${meta.msgIdHex}-${imgIdx}-${sanitizeFilename(img.filename, img.mimeType)}`
+            const localPath = join(stagingDir, safeName)
+            writeFileSync(localPath, bytes)
+            downloadedImagePaths.push(localPath)
+            batchTempFiles.push(localPath)
+            downloadedImagesMeta.push({ filename: img.filename, mimeType: img.mimeType, size: bytes.length })
+            report.media_saved += 1
+          } catch (err) {
+            report.media_failed += 1
+            skippedImagesMeta.push({ filename: img.filename, mimeType: img.mimeType, size: img.size })
+            report.errors.push(`图片 ${img.filename} 解码失败: ${err instanceof Error ? err.message : String(err)}`)
+          }
+        }
+
+        const gmailUrl = buildGmailWebUrl(meta.threadIdHex || meta.msgIdHex, accountEmail)
+        const fileMeta = meta.structure.files.map(f => ({
+          filename: f.filename,
+          mimeType: f.mimeType,
+          size: f.size,
+          original_url: gmailUrl,
+        }))
+
+        const parsed = {
+          id: meta.msgIdHex,
+          threadId: meta.threadIdHex,
+          subject,
+          from,
+          fromRaw,
+          toRaw,
+          ccRaw,
+          occurredAt: new Date(meta.internalMs).toISOString(),
+          internalMs: meta.internalMs,
+          labels: meta.labels,
+          gmailUrl,
+          bodyText,
+        }
+
+        const channel = channelForEmail(parsed, groupMode)
+        channelsSeen.add(channel)
+
+        const ingestRes = await ctx.ingest(
+          [
+            {
+              external_id: `gmail:${parsed.id}`,
+              source_type: SOURCE_ID,
+              source_channel: channel,
+              canonical_channel: `gmail:${accountEmail}:${channel}`,
+              sender: parsed.from.display,
+              sender_id: parsed.from.email || undefined,
+              content_text: buildContentText(parsed, skippedImagesMeta, fileMeta),
+              media_paths: downloadedImagePaths,
+              tags: tagsForEmail(parsed),
+              occurred_at: parsed.occurredAt,
+              content_kind: 'email',
+              metadata: JSON.stringify({
+                message_id: parsed.id,
+                thread_id: parsed.threadId,
+                gmail_url: parsed.gmailUrl,
+                subject: parsed.subject,
+                from: parsed.fromRaw,
+                to: parsed.toRaw,
+                cc: parsed.ccRaw || undefined,
+                labels: parsed.labels,
+                transport: 'imap',
+                downloaded_images: downloadedImagesMeta,
+                skipped_images: skippedImagesMeta,
+                file_attachments: fileMeta,
+              }),
+            },
+          ],
+          { mode: 'append' },
+        )
+        report.inserted += ingestRes.inserted
+        report.skipped += ingestRes.skipped
+        report.redacted += ingestRes.redacted
+        report.self_skipped += ingestRes.self_skipped
+
+        for (const f of batchTempFiles) {
+          try { rmSync(f, { force: true }) } catch { /* ignore */ }
+        }
+
+        if ((i + 1) % 3 === 0 || i + 1 === toFetch.length) {
+          onProgress({
+            conversation: 'Gmail',
+            message: `已处理 ${i + 1}/${toFetch.length} 封邮件（新增 ${report.inserted}，图片 ${report.media_saved}）`,
+            inserted: report.inserted,
+            skipped: report.skipped,
+          })
+        }
+      }
+
+      report.conversations = channelsSeen.size
+      if (!report.cancelled) {
+        await ctx.cursors.set('gmail:sync_state', JSON.stringify({
+          email: accountEmail,
+          lastInternalDateMs: maxInternalDateMs || Date.now(),
+          lastSyncAt: new Date().toISOString(),
+        }))
+      }
+      return report
+    } catch (err) {
+      report.errors.push(err instanceof Error ? err.message : String(err))
+      return report
+    } finally {
+      try { await client.close() } catch { /* ignore */ }
+      try { rmSync(stagingDir, { recursive: true, force: true }) } catch { /* ignore */ }
+    }
+  }
+
+  async function pullViaOAuthRest(ctx, cfg, params, signal, onProgress, report) {
+    const proxyUrl = typeof cfg.proxy_url === 'string' ? cfg.proxy_url.trim() : ''
+    const baseQuery = typeof cfg.query === 'string' && cfg.query.trim() ? cfg.query.trim() : DEFAULT_QUERY
+    const maxMessages = Math.min(300, Math.max(5, Number(cfg.max_messages) || DEFAULT_MAX_MESSAGES))
+    const maxImageMb = Math.min(10, Math.max(0.1, Number(cfg.max_image_mb) || DEFAULT_MAX_IMAGE_MB))
+    const maxImageBytes = Math.round(maxImageMb * 1024 * 1024)
+    const groupMode = cfg.group_mode === 'by_sender' ? 'by_sender' : 'by_label'
+    let accountEmail = typeof cfg.account_email === 'string' ? cfg.account_email.trim() : ''
+
+    let prevState = null
+    const cursorRaw = await ctx.cursors.get('gmail:sync_state')
+    if (cursorRaw) {
+      try { prevState = JSON.parse(cursorRaw) } catch { prevState = null }
+    }
+
+    let profileHistoryId = null
+    try {
+      const prof = await gmailGetJson(ctx, '/profile', proxyUrl, signal)
+      if (typeof prof.emailAddress === 'string' && prof.emailAddress.trim()) {
+        accountEmail = prof.emailAddress.trim()
+        if (accountEmail !== cfg.account_email) {
+          await ctx.config.savePluginConfig({ ...cfg, account_email: accountEmail })
+        }
+      }
+      profileHistoryId = prof.historyId ? String(prof.historyId) : null
+    } catch (err) {
+      report.errors.push(err instanceof Error ? err.message : String(err))
+      return report
+    }
+
+    const q = buildEffectiveQuery(baseQuery, params, prevState)
+    onProgress({ conversation: 'Gmail', message: `正在检索邮件列表 (${q})…`, inserted: 0, skipped: 0 })
+
+    const messageIds = []
+    let pageToken = ''
+    while (messageIds.length < maxMessages) {
+      if (signal?.aborted) { report.cancelled = true; break }
+      const remain = Math.min(100, maxMessages - messageIds.length)
+      const qs = new URLSearchParams({ q, maxResults: String(remain) })
+      if (pageToken) qs.set('pageToken', pageToken)
+      let listRes
+      try {
+        listRes = await gmailGetJson(ctx, `/messages?${qs.toString()}`, proxyUrl, signal)
+      } catch (err) {
+        report.errors.push(err instanceof Error ? err.message : String(err))
+        return report
+      }
+      const pageMsgs = Array.isArray(listRes.messages) ? listRes.messages : []
+      for (const m of pageMsgs) {
+        if (typeof m?.id === 'string' && m.id) messageIds.push(m.id)
+      }
+      pageToken = typeof listRes.nextPageToken === 'string' ? listRes.nextPageToken : ''
+      if (!pageToken || pageMsgs.length === 0) break
+    }
+
+    if (messageIds.length === 0) {
+      await ctx.cursors.set('gmail:sync_state', JSON.stringify({
+        email: accountEmail,
+        lastHistoryId: profileHistoryId ?? prevState?.lastHistoryId ?? null,
+        lastInternalDateMs: prevState?.lastInternalDateMs ?? Date.now(),
+        lastSyncAt: new Date().toISOString(),
+      }))
+      return report
+    }
+
+    const candidateExtIds = messageIds.map(id => `gmail:${id}`)
+    let existingSet = new Set()
+    if (typeof ctx.bridge?.existingExternalIds === 'function') {
+      try {
+        const hits = await ctx.bridge.existingExternalIds(SOURCE_ID, candidateExtIds)
+        if (Array.isArray(hits)) existingSet = new Set(hits)
+      } catch {
+        existingSet = new Set()
+      }
+    }
+    const toFetch = messageIds.filter(id => !existingSet.has(`gmail:${id}`))
+    report.skipped += messageIds.length - toFetch.length
+
+    if (toFetch.length === 0) {
+      onProgress({ conversation: 'Gmail', message: '暂无新增邮件', inserted: 0, skipped: report.skipped })
+      await ctx.cursors.set('gmail:sync_state', JSON.stringify({
+        email: accountEmail,
+        lastHistoryId: profileHistoryId ?? prevState?.lastHistoryId ?? null,
+        lastInternalDateMs: prevState?.lastInternalDateMs ?? Date.now(),
+        lastSyncAt: new Date().toISOString(),
+      }))
+      return report
+    }
+
+    const stagingDir = join(ctx.dataDir, 'staging', `pull-${Date.now().toString(36)}`)
+    mkdirSync(stagingDir, { recursive: true })
+    const channelsSeen = new Set()
+    let maxInternalDateMs = Number(prevState?.lastInternalDateMs) || 0
+
+    try {
+      for (let i = 0; i < toFetch.length; i += FETCH_CONCURRENCY) {
+        if (signal?.aborted) { report.cancelled = true; break }
+        const slice = toFetch.slice(i, i + FETCH_CONCURRENCY)
+        const fetched = await Promise.allSettled(
+          slice.map(id => gmailGetJson(ctx, `/messages/${encodeURIComponent(id)}?format=full`, proxyUrl, signal)),
+        )
+
+        /** @type {IngestEventInput[]} */
+        const batch = []
+        const batchTempFiles = []
+
+        for (let k = 0; k < fetched.length; k++) {
+          const res = fetched[k]
+          const msgId = slice[k]
+          if (res.status !== 'fulfilled') {
+            report.errors.push(`邮件 ${msgId}: ${res.reason instanceof Error ? res.reason.message : String(res.reason)}`)
+            continue
+          }
+          const parsed = parseGmailMessage(res.value, accountEmail)
+          if (parsed.internalMs > maxInternalDateMs) maxInternalDateMs = parsed.internalMs
+
+          const downloadedImagePaths = []
+          const downloadedImagesMeta = []
+          const skippedImagesMeta = []
+
+          for (let imgIdx = 0; imgIdx < parsed.images.length; imgIdx++) {
+            const img = parsed.images[imgIdx]
+            if (img.size > maxImageBytes) {
+              skippedImagesMeta.push({ filename: img.filename, mimeType: img.mimeType, size: img.size })
+              continue
+            }
+            try {
+              let bytes = null
+              if (img.inlineData) {
+                bytes = decodeBase64Url(img.inlineData)
+              } else if (img.attachmentId) {
+                const att = await gmailGetJson(
+                  ctx,
+                  `/messages/${encodeURIComponent(parsed.id)}/attachments/${encodeURIComponent(img.attachmentId)}`,
+                  proxyUrl,
+                  signal,
+                )
+                if (typeof att?.data === 'string' && att.data) {
+                  bytes = decodeBase64Url(att.data)
+                }
+              }
+              if (!bytes || bytes.length === 0) continue
+              if (bytes.length > maxImageBytes) {
+                skippedImagesMeta.push({ filename: img.filename, mimeType: img.mimeType, size: bytes.length })
+                continue
+              }
+              const safeName = `${parsed.id}-${imgIdx}-${sanitizeFilename(img.filename, img.mimeType)}`
+              const localPath = join(stagingDir, safeName)
+              writeFileSync(localPath, bytes)
+              downloadedImagePaths.push(localPath)
+              batchTempFiles.push(localPath)
+              downloadedImagesMeta.push({ filename: img.filename, mimeType: img.mimeType, size: bytes.length })
+              report.media_saved += 1
+            } catch (err) {
+              report.media_failed += 1
+              skippedImagesMeta.push({ filename: img.filename, mimeType: img.mimeType, size: img.size })
+              report.errors.push(`图片 ${img.filename} 下载失败: ${err instanceof Error ? err.message : String(err)}`)
+            }
+          }
+
+          const fileMeta = parsed.files.map(f => ({
+            filename: f.filename,
+            mimeType: f.mimeType,
+            size: f.size,
+            original_url: parsed.gmailUrl,
+          }))
+
+          const channel = channelForEmail(parsed, groupMode)
+          channelsSeen.add(channel)
+
+          batch.push({
+            external_id: `gmail:${parsed.id}`,
+            source_type: SOURCE_ID,
+            source_channel: channel,
+            canonical_channel: `gmail:${accountEmail || 'me'}:${channel}`,
+            sender: parsed.from.display,
+            sender_id: parsed.from.email || undefined,
+            content_text: buildContentText(parsed, skippedImagesMeta, fileMeta),
+            media_paths: downloadedImagePaths,
+            tags: tagsForEmail(parsed),
+            occurred_at: parsed.occurredAt,
+            content_kind: 'email',
+            metadata: JSON.stringify({
+              message_id: parsed.id,
+              thread_id: parsed.threadId,
+              gmail_url: parsed.gmailUrl,
+              subject: parsed.subject,
+              from: parsed.fromRaw,
+              to: parsed.toRaw,
+              cc: parsed.ccRaw || undefined,
+              labels: parsed.labels,
+              transport: 'rest',
+              downloaded_images: downloadedImagesMeta,
+              skipped_images: skippedImagesMeta,
+              file_attachments: fileMeta,
+            }),
+          })
+        }
+
+        if (batch.length > 0) {
+          const ingestRes = await ctx.ingest(batch, { mode: 'append' })
+          report.inserted += ingestRes.inserted
+          report.skipped += ingestRes.skipped
+          report.redacted += ingestRes.redacted
+          report.self_skipped += ingestRes.self_skipped
+        }
+
+        for (const f of batchTempFiles) {
+          try { rmSync(f, { force: true }) } catch { /* ignore */ }
+        }
+
+        onProgress({
+          conversation: 'Gmail',
+          message: `已处理 ${Math.min(i + slice.length, toFetch.length)}/${toFetch.length} 封邮件（新增 ${report.inserted}，图片 ${report.media_saved}）`,
+          inserted: report.inserted,
+          skipped: report.skipped,
+        })
+      }
+    } finally {
+      try { rmSync(stagingDir, { recursive: true, force: true }) } catch { /* ignore */ }
+    }
+
+    report.conversations = channelsSeen.size
+
+    if (!report.cancelled) {
+      await ctx.cursors.set('gmail:sync_state', JSON.stringify({
+        email: accountEmail,
+        lastHistoryId: profileHistoryId ?? prevState?.lastHistoryId ?? null,
+        lastInternalDateMs: maxInternalDateMs || Date.now(),
+        lastSyncAt: new Date().toISOString(),
+      }))
+    }
+
+    return report
+  }
+
   return {
     id: SOURCE_ID,
     pkg: '@mirro-community/source-gmail',
-    version: '0.1.0',
+    version: PLUGIN_VERSION,
     title: 'Gmail 邮箱',
-    description: '增量抓取 Gmail 邮件正文与小图附件；大图和非图片文件不下载，仅保留文件名、大小与原始 Gmail 链接。',
+    description: '免 JSON / 免 Google Cloud：用应用专用密码直连 Gmail IMAP（兼容可选 OAuth），增量保留邮件正文与小图附件，大图和非图片文件仅留原始链接。',
     badge: 'GM',
     accentColor: '#EA4335',
     category: 'mail',
@@ -683,8 +1276,9 @@ export function createGmailPlugin(opts = {}) {
         // best effort
       }
 
+      const nextCfg = { ...cfg, auth_mode: 'oauth', ...(email ? { account_email: email } : {}) }
+      await ctx.config.savePluginConfig(nextCfg)
       if (email) {
-        await ctx.config.savePluginConfig({ ...cfg, account_email: email })
         await ctx.config.setMe(email)
       }
       try { rmSync(pendingPath, { force: true }) } catch { /* ignore */ }
@@ -709,276 +1303,45 @@ export function createGmailPlugin(opts = {}) {
         errors: [],
       }
 
-      const cfg = await ctx.config.pluginConfig()
-      const proxyUrl = typeof cfg.proxy_url === 'string' ? cfg.proxy_url.trim() : ''
-      const baseQuery = typeof cfg.query === 'string' && cfg.query.trim() ? cfg.query.trim() : DEFAULT_QUERY
-      const maxMessages = Math.min(300, Math.max(5, Number(cfg.max_messages) || DEFAULT_MAX_MESSAGES))
-      const maxImageMb = Math.min(10, Math.max(0.1, Number(cfg.max_image_mb) || DEFAULT_MAX_IMAGE_MB))
-      const maxImageBytes = Math.round(maxImageMb * 1024 * 1024)
-      const groupMode = cfg.group_mode === 'by_sender' ? 'by_sender' : 'by_label'
-      let accountEmail = typeof cfg.account_email === 'string' ? cfg.account_email.trim() : ''
-
       if (signal?.aborted) {
         report.cancelled = true
         return report
       }
 
-      // 1. Read cursor + fetch profile
-      let prevState = null
-      const cursorRaw = await ctx.cursors.get('gmail:sync_state')
-      if (cursorRaw) {
-        try { prevState = JSON.parse(cursorRaw) } catch { prevState = null }
+      const cfg = await ctx.config.pluginConfig()
+      const hasAppPassword = await ctx.secrets.has('app_password')
+      const hasOAuth = (await ctx.secrets.has('refresh_token')) || (await ctx.secrets.has('access_token'))
+      const authMode = resolveAuthMode(cfg, hasAppPassword, hasOAuth)
+
+      if (authMode === 'app_password') {
+        return pullViaImap(ctx, cfg, params, signal, onProgress, report)
       }
-
-      let profileHistoryId = null
-      try {
-        const prof = await gmailGetJson(ctx, '/profile', proxyUrl, signal)
-        if (typeof prof.emailAddress === 'string' && prof.emailAddress.trim()) {
-          accountEmail = prof.emailAddress.trim()
-          if (accountEmail !== cfg.account_email) {
-            await ctx.config.savePluginConfig({ ...cfg, account_email: accountEmail })
-          }
-        }
-        profileHistoryId = prof.historyId ? String(prof.historyId) : null
-      } catch (err) {
-        report.errors.push(err instanceof Error ? err.message : String(err))
-        return report
-      }
-
-      // 2. Build Gmail search query with incremental lower bound (1h overlap for safety)
-      const cutoffMs = resolveCutoffMs(params)
-      let effectiveAfterMs = cutoffMs
-      if (!params?.all && !params?.since && !params?.days && prevState?.lastInternalDateMs) {
-        const overlapMs = Number(prevState.lastInternalDateMs) - 3600_000
-        if (effectiveAfterMs === null || overlapMs > effectiveAfterMs) {
-          effectiveAfterMs = overlapMs
-        }
-      }
-
-      const queryParts = [baseQuery]
-      if (effectiveAfterMs !== null && effectiveAfterMs > 0) {
-        queryParts.push(`after:${Math.floor(effectiveAfterMs / 1000)}`)
-      }
-      if (params?.until) {
-        const untilMs = Date.parse(params.until)
-        if (Number.isFinite(untilMs)) {
-          queryParts.push(`before:${Math.ceil(untilMs / 1000)}`)
-        }
-      }
-      const q = queryParts.filter(Boolean).join(' ')
-
-      onProgress({ conversation: 'Gmail', message: `正在检索邮件列表 (${q})…`, inserted: 0, skipped: 0 })
-
-      // 3. Paginate message IDs up to maxMessages
-      const messageIds = []
-      let pageToken = ''
-      while (messageIds.length < maxMessages) {
-        if (signal?.aborted) { report.cancelled = true; break }
-        const remain = Math.min(100, maxMessages - messageIds.length)
-        const qs = new URLSearchParams({ q, maxResults: String(remain) })
-        if (pageToken) qs.set('pageToken', pageToken)
-        let listRes
-        try {
-          listRes = await gmailGetJson(ctx, `/messages?${qs.toString()}`, proxyUrl, signal)
-        } catch (err) {
-          report.errors.push(err instanceof Error ? err.message : String(err))
-          return report
-        }
-        const pageMsgs = Array.isArray(listRes.messages) ? listRes.messages : []
-        for (const m of pageMsgs) {
-          if (typeof m?.id === 'string' && m.id) messageIds.push(m.id)
-        }
-        pageToken = typeof listRes.nextPageToken === 'string' ? listRes.nextPageToken : ''
-        if (!pageToken || pageMsgs.length === 0) break
-      }
-
-      if (messageIds.length === 0) {
-        await ctx.cursors.set('gmail:sync_state', JSON.stringify({
-          email: accountEmail,
-          lastHistoryId: profileHistoryId ?? prevState?.lastHistoryId ?? null,
-          lastInternalDateMs: prevState?.lastInternalDateMs ?? Date.now(),
-          lastSyncAt: new Date().toISOString(),
-        }))
-        return report
-      }
-
-      // 4. Filter out already-ingested message IDs before downloading full bodies
-      const candidateExtIds = messageIds.map(id => `gmail:${id}`)
-      let existingSet = new Set()
-      if (typeof ctx.bridge?.existingExternalIds === 'function') {
-        try {
-          const hits = await ctx.bridge.existingExternalIds(SOURCE_ID, candidateExtIds)
-          if (Array.isArray(hits)) existingSet = new Set(hits)
-        } catch {
-          existingSet = new Set()
-        }
-      }
-      const toFetch = messageIds.filter(id => !existingSet.has(`gmail:${id}`))
-      report.skipped += messageIds.length - toFetch.length
-
-      if (toFetch.length === 0) {
-        onProgress({ conversation: 'Gmail', message: '暂无新增邮件', inserted: 0, skipped: report.skipped })
-        await ctx.cursors.set('gmail:sync_state', JSON.stringify({
-          email: accountEmail,
-          lastHistoryId: profileHistoryId ?? prevState?.lastHistoryId ?? null,
-          lastInternalDateMs: prevState?.lastInternalDateMs ?? Date.now(),
-          lastSyncAt: new Date().toISOString(),
-        }))
-        return report
-      }
-
-      // 5. Fetch full messages + ONLY small image attachments into temp staging dir
-      const stagingDir = join(ctx.dataDir, 'staging', `pull-${Date.now().toString(36)}`)
-      mkdirSync(stagingDir, { recursive: true })
-      const channelsSeen = new Set()
-      let maxInternalDateMs = Number(prevState?.lastInternalDateMs) || 0
-
-      try {
-        for (let i = 0; i < toFetch.length; i += FETCH_CONCURRENCY) {
-          if (signal?.aborted) { report.cancelled = true; break }
-          const slice = toFetch.slice(i, i + FETCH_CONCURRENCY)
-          const fetched = await Promise.allSettled(
-            slice.map(id => gmailGetJson(ctx, `/messages/${encodeURIComponent(id)}?format=full`, proxyUrl, signal)),
-          )
-
-          /** @type {IngestEventInput[]} */
-          const batch = []
-          const batchTempFiles = []
-
-          for (let k = 0; k < fetched.length; k++) {
-            const res = fetched[k]
-            const msgId = slice[k]
-            if (res.status !== 'fulfilled') {
-              report.errors.push(`邮件 ${msgId}: ${res.reason instanceof Error ? res.reason.message : String(res.reason)}`)
-              continue
-            }
-            const parsed = parseGmailMessage(res.value, accountEmail)
-            if (parsed.internalMs > maxInternalDateMs) maxInternalDateMs = parsed.internalMs
-
-            const downloadedImagePaths = []
-            const downloadedImagesMeta = []
-            const skippedImagesMeta = []
-
-            for (let imgIdx = 0; imgIdx < parsed.images.length; imgIdx++) {
-              const img = parsed.images[imgIdx]
-              if (img.size > maxImageBytes) {
-                skippedImagesMeta.push({ filename: img.filename, mimeType: img.mimeType, size: img.size })
-                continue
-              }
-              try {
-                let bytes = null
-                if (img.inlineData) {
-                  bytes = decodeBase64Url(img.inlineData)
-                } else if (img.attachmentId) {
-                  const att = await gmailGetJson(
-                    ctx,
-                    `/messages/${encodeURIComponent(parsed.id)}/attachments/${encodeURIComponent(img.attachmentId)}`,
-                    proxyUrl,
-                    signal,
-                  )
-                  if (typeof att?.data === 'string' && att.data) {
-                    bytes = decodeBase64Url(att.data)
-                  }
-                }
-                if (!bytes || bytes.length === 0) continue
-                if (bytes.length > maxImageBytes) {
-                  skippedImagesMeta.push({ filename: img.filename, mimeType: img.mimeType, size: bytes.length })
-                  continue
-                }
-                const safeName = `${parsed.id}-${imgIdx}-${sanitizeFilename(img.filename, img.mimeType)}`
-                const localPath = join(stagingDir, safeName)
-                writeFileSync(localPath, bytes)
-                downloadedImagePaths.push(localPath)
-                batchTempFiles.push(localPath)
-                downloadedImagesMeta.push({ filename: img.filename, mimeType: img.mimeType, size: bytes.length })
-                report.media_saved += 1
-              } catch (err) {
-                report.media_failed += 1
-                skippedImagesMeta.push({ filename: img.filename, mimeType: img.mimeType, size: img.size })
-                report.errors.push(`图片 ${img.filename} 下载失败: ${err instanceof Error ? err.message : String(err)}`)
-              }
-            }
-
-            // Non-image files are NEVER downloaded; keep metadata + original Gmail URL only
-            const fileMeta = parsed.files.map(f => ({
-              filename: f.filename,
-              mimeType: f.mimeType,
-              size: f.size,
-              original_url: parsed.gmailUrl,
-            }))
-
-            const channel = channelForEmail(parsed, groupMode)
-            channelsSeen.add(channel)
-
-            batch.push({
-              external_id: `gmail:${parsed.id}`,
-              source_type: SOURCE_ID,
-              source_channel: channel,
-              canonical_channel: `gmail:${accountEmail || 'me'}:${channel}`,
-              sender: parsed.from.display,
-              sender_id: parsed.from.email || undefined,
-              content_text: buildContentText(parsed, skippedImagesMeta, fileMeta),
-              media_paths: downloadedImagePaths,
-              tags: tagsForEmail(parsed),
-              occurred_at: parsed.occurredAt,
-              content_kind: 'email',
-              metadata: JSON.stringify({
-                message_id: parsed.id,
-                thread_id: parsed.threadId,
-                gmail_url: parsed.gmailUrl,
-                subject: parsed.subject,
-                from: parsed.fromRaw,
-                to: parsed.toRaw,
-                cc: parsed.ccRaw || undefined,
-                labels: parsed.labels,
-                downloaded_images: downloadedImagesMeta,
-                skipped_images: skippedImagesMeta,
-                file_attachments: fileMeta,
-              }),
-            })
-          }
-
-          if (batch.length > 0) {
-            const ingestRes = await ctx.ingest(batch, { mode: 'append' })
-            report.inserted += ingestRes.inserted
-            report.skipped += ingestRes.skipped
-            report.redacted += ingestRes.redacted
-            report.self_skipped += ingestRes.self_skipped
-          }
-
-          for (const f of batchTempFiles) {
-            try { rmSync(f, { force: true }) } catch { /* ignore */ }
-          }
-
-          onProgress({
-            conversation: 'Gmail',
-            message: `已处理 ${Math.min(i + slice.length, toFetch.length)}/${toFetch.length} 封邮件（新增 ${report.inserted}，图片 ${report.media_saved}）`,
-            inserted: report.inserted,
-            skipped: report.skipped,
-          })
-        }
-      } finally {
-        try { rmSync(stagingDir, { recursive: true, force: true }) } catch { /* ignore */ }
-      }
-
-      report.conversations = channelsSeen.size
-
-      if (!report.cancelled) {
-        await ctx.cursors.set('gmail:sync_state', JSON.stringify({
-          email: accountEmail,
-          lastHistoryId: profileHistoryId ?? prevState?.lastHistoryId ?? null,
-          lastInternalDateMs: maxInternalDateMs || Date.now(),
-          lastSyncAt: new Date().toISOString(),
-        }))
-      }
-
-      return report
+      return pullViaOAuthRest(ctx, cfg, params, signal, onProgress, report)
     },
 
     rpc: {
       saveSettings: async (ctx, params) => {
         const cur = await ctx.config.pluginConfig()
         const next = { ...cur }
+
+        if (params.auth_mode === 'app_password' || params.auth_mode === 'oauth') {
+          next.auth_mode = params.auth_mode
+        }
+        if (typeof params.account_email === 'string') {
+          const cleanEmail = params.account_email.trim()
+          if (cleanEmail && !cleanEmail.includes('@')) {
+            throw new Error('请输入有效的 Gmail 邮箱地址（如 yourname@gmail.com）')
+          }
+          next.account_email = cleanEmail
+        }
+        if (typeof params.app_password === 'string' && params.app_password.trim()) {
+          const cleanPass = normalizeAppPassword(params.app_password)
+          if (cleanPass.length < 8) {
+            throw new Error('应用专用密码长度不足，请粘贴 Google 生成的 16 位应用专用密码')
+          }
+          await ctx.secrets.set('app_password', cleanPass)
+          next.auth_mode = 'app_password'
+        }
 
         if (typeof params.client_input === 'string' && params.client_input.trim()) {
           const parsed = parseGoogleCredentialsInput(params.client_input)
@@ -1009,13 +1372,16 @@ export function createGmailPlugin(opts = {}) {
         }
 
         await ctx.config.savePluginConfig(next)
-        return buildStatus(ctx, false)
+        if (next.account_email) {
+          await ctx.config.setMe(next.account_email)
+        }
+        return buildStatus(ctx, Boolean(params.test_after_save))
       },
 
       startAuth: async ctx => {
         const cfg = await ctx.config.pluginConfig()
         const clientId = typeof cfg.client_id === 'string' ? cfg.client_id.trim() : ''
-        if (!clientId) throw new Error('请先填写并保存 Google OAuth Client ID（或 credentials.json）')
+        if (!clientId) throw new Error('请先填写并保存 Google OAuth Client ID（或切换为免 JSON 的「应用专用密码」）')
         const redirectUri = ctx.oauthCallbackUrl
         if (!redirectUri) throw new Error('DSH OAuth 回调服务未就绪，请重启 Mirro 后重试')
 
@@ -1050,6 +1416,7 @@ export function createGmailPlugin(opts = {}) {
       testConnection: async ctx => buildStatus(ctx, true),
 
       logout: async ctx => {
+        await ctx.secrets.unset('app_password')
         await ctx.secrets.unset('access_token')
         await ctx.secrets.unset('refresh_token')
         await ctx.secrets.unset('token_expires_at')

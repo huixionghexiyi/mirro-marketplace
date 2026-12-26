@@ -126,14 +126,14 @@
     {
       "id": "gmail",
       "pkg": "@mirro-community/source-gmail",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "title": "Gmail 邮箱",
-      "description": "对接 Google Gmail REST API 增量采集邮件正文与小尺寸图片（自动入库 SHA-256 媒体指针）；大图与非图片文件附件不下载、不占空间，仅保留附件信息与原始 Gmail 链接。",
+      "description": "免 JSON / 免 Google Cloud 接入 Gmail：默认使用 16 位应用专用密码只读直连 IMAP（兼容可选 OAuth），增量保留邮件正文与小尺寸图片，大图与非图片文件附件不下载，仅保留附件信息与原始 Gmail 链接。",
       "badge": "GM",
       "accentColor": "#EA4335",
       "category": "mail",
       "uiMode": "custom",
-      "driver": "纯 ESM · Gmail REST API v1 + OAuth 2.0 PKCE（零外部依赖）",
+      "driver": "纯 ESM · 免 JSON 应用专用密码 IMAP（零外部依赖，兼容 OAuth）",
       "capabilities": [
         "pull",
         "time_range",
@@ -152,7 +152,8 @@
         "gmail",
         "google",
         "email",
-        "mail"
+        "mail",
+        "imap"
       ],
       "delivery": {
         "type": "git-path",

@@ -21,6 +21,9 @@
   .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; background: var(--sidebar, #f2f2f7); border: 1px solid var(--line-light, #e5e5ea); font-size: 11.5px; color: var(--ink-sec, #6e6e73); }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: #8e8e93; }
   .dot.ok { background: #34c759; } .dot.warn { background: #ff9f0a; } .dot.err { background: #ff3b30; }
+  .seg { display: inline-flex; align-items: center; gap: 2px; padding: 2px; background: var(--sidebar, #f2f2f7); border-radius: 9px; border: 1px solid var(--line-light, #e5e5ea); }
+  .seg button { border: none; background: transparent; padding: 4px 10px; border-radius: 7px; font-size: 11.5px; font-weight: 500; color: var(--ink-sec, #6e6e73); }
+  .seg button.on { background: var(--card, #ffffff); color: var(--ink, #1d1d1f); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
   input, textarea, select {
     width: 100%; padding: 7px 10px; border-radius: 9px;
     border: 1px solid var(--line-light, #e5e5ea); background: var(--sidebar, #f2f2f7);
@@ -39,6 +42,7 @@
   button:disabled { opacity: .5; cursor: not-allowed; }
   .meta { font-size: 11.5px; color: var(--ink-sec, #6e6e73); }
   .tip { padding: 10px 12px; border-radius: 9px; background: var(--sidebar, #f2f2f7); font-size: 12px; color: var(--ink-sec, #6e6e73); line-height: 1.55; }
+  .steps { margin: 0; padding-left: 18px; font-size: 12px; color: var(--ink-sec, #6e6e73); line-height: 1.65; }
   .err { font-size: 12px; color: #ff3b30; word-break: break-word; }
 </style>
 </head>
@@ -49,12 +53,16 @@
 (() => {
   const bridge = window.MirroPluginUI.createClient();
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const state = { status: null, busy: false, err: '', authWaiting: false };
+  const state = { status: null, mode: 'app_password', busy: false, err: '', authWaiting: false };
 
   async function load(force = false) {
     try {
       state.err = '';
       state.status = await bridge.getStatus(force);
+      const ex = state.status?.extra || {};
+      if (ex.auth_mode === 'oauth' || ex.auth_mode === 'app_password') {
+        state.mode = ex.auth_mode;
+      }
     } catch (e) {
       state.err = e.message || String(e);
     }
@@ -67,9 +75,12 @@
     void load(true);
   });
 
-  function readForm() {
+  function readForm(testAfterSave = false) {
     const val = id => (document.getElementById(id)?.value ?? '').trim();
     return {
+      auth_mode: state.mode,
+      account_email: val('f-email'),
+      app_password: val('f-app-pass'),
       client_input: val('f-client'),
       client_secret: val('f-secret'),
       query: val('f-query'),
@@ -77,6 +88,7 @@
       max_image_mb: Number(val('f-img-mb') || 2),
       group_mode: val('f-group') || 'by_label',
       proxy_url: val('f-proxy'),
+      test_after_save: testAfterSave,
     };
   }
 
@@ -92,6 +104,64 @@
     const dotCls = r.state === 'ready' ? 'ok' : r.state === 'error' ? 'err' : 'warn';
     const label = r.state === 'ready' ? '已连接' : r.state === 'not_logged_in' ? '待授权' : r.state === 'error' ? '异常' : '未配置';
 
+    const authSection = state.mode === 'app_password'
+      ? `
+        <div class="tip">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            <strong style="color:var(--ink,#1d1d1f);">无需 JSON / 无需 Google Cloud（15 秒接入，永不过期）</strong>
+            <button id="btn-open-apppwd" type="button">打开 Google 应用专用密码页 ↗</button>
+          </div>
+          <ol class="steps">
+            <li>点击右上角打开 Google 账号页（如未开启两步验证，按 Google 页面提示开启即可）。</li>
+            <li>输入应用名称 <code>Mirro</code> 点击创建，复制生成的 16 位密码粘贴到下方。</li>
+            <li>点击「保存并连接」，全程以 <b>只读模式</b> 拉取，不会把未读邮件标为已读。</li>
+          </ol>
+        </div>
+        <div class="grid2">
+          <div class="field">
+            <label for="f-email">Gmail 邮箱地址</label>
+            <input id="f-email" type="email" value="${esc(ex.account_email || '')}" placeholder="yourname@gmail.com" autocomplete="email" />
+          </div>
+          <div class="field">
+            <label for="f-app-pass">16 位应用专用密码（自动去空格，安全隔离存储）</label>
+            <input id="f-app-pass" type="password" placeholder="${ex.has_app_password ? '已保存，留空保持不变' : 'xxxx xxxx xxxx xxxx'}" autocomplete="new-password" />
+          </div>
+        </div>
+        <div class="row">
+          <button id="btn-connect" class="primary" ${state.busy ? 'disabled' : ''}>
+            ${state.busy ? '正在连接测试…' : ex.logged_in ? '保存并重新检测' : '保存并连接 Gmail'}
+          </button>
+          <button id="btn-reset" ${state.busy ? 'disabled' : ''}>重置增量游标</button>
+        </div>
+      `
+      : `
+        <div class="tip">
+          高级模式：如果你已有自己的 Google Cloud OAuth 客户端，可粘贴 Client ID 或 JSON 并使用浏览器 OAuth 2.0 授权（仅申请 <code>gmail.readonly</code>）。普通用户推荐使用左侧的「应用专用密码（免 JSON）」。
+        </div>
+        ${ex.oauth_callback_url ? `
+        <div class="field">
+          <label>授权回调 URI（复制到 Google Cloud OAuth 客户端「已获授权的重定向 URI」）</label>
+          <div class="row">
+            <code style="flex:1">${esc(ex.oauth_callback_url)}</code>
+            <button id="btn-copy-cb" type="button">复制</button>
+          </div>
+        </div>` : ''}
+        <div class="field">
+          <label for="f-client">OAuth Client ID（或整段 credentials.json）</label>
+          <textarea id="f-client" rows="2" placeholder="xxxx.apps.googleusercontent.com 或粘贴 credentials.json">${esc(ex.client_id || '')}</textarea>
+        </div>
+        <div class="field">
+          <label for="f-secret">Client Secret（可选）</label>
+          <input id="f-secret" type="password" placeholder="${ex.has_client_secret ? '已配置，留空保持不变' : '可选'}" />
+        </div>
+        <div class="row">
+          <button id="btn-auth" class="primary" ${state.busy ? 'disabled' : ''}>
+            ${state.authWaiting ? '等待浏览器授权…（点此重试）' : ex.logged_in ? '重新授权 Gmail' : '保存并打开 Google 授权'}
+          </button>
+          <button id="btn-reset" ${state.busy ? 'disabled' : ''}>重置增量游标</button>
+        </div>
+      `;
+
     root.innerHTML = `
       <div class="card">
         <div class="card-hd">
@@ -100,32 +170,34 @@
             <span class="pill"><span class="dot ${dotCls}"></span>${esc(label)}${ex.account_email ? ' · ' + esc(ex.account_email) : ''}</span>
           </div>
           <div class="row">
+            <div class="seg" role="tablist">
+              <button type="button" id="tab-app" class="${state.mode === 'app_password' ? 'on' : ''}">应用专用密码（免 JSON）</button>
+              <button type="button" id="tab-oauth" class="${state.mode === 'oauth' ? 'on' : ''}">OAuth 2.0（高级）</button>
+            </div>
             ${ex.logged_in ? `<button id="btn-test" ${state.busy ? 'disabled' : ''}>检测连接</button>` : ''}
-            ${ex.logged_in ? `<button id="btn-logout" class="danger" ${state.busy ? 'disabled' : ''}>退出账号</button>` : ''}
+            ${ex.logged_in ? `<button id="btn-logout" class="danger" ${state.busy ? 'disabled' : ''}>退出</button>` : ''}
           </div>
         </div>
         <div class="card-bd">
           <div class="meta">${esc(r.message || '')}${ex.last_sync_at ? ' · 上次同步 ' + esc(ex.last_sync_at.slice(0, 16).replace('T', ' ')) : ''}</div>
           ${state.err ? `<div class="err">${esc(state.err)}</div>` : ''}
-          <div class="tip">
-            <strong>存储策略（省空间）：</strong>仅保留邮件文本正文与 <b>≤ ${esc(ex.max_image_mb ?? 2)} MB</b> 的小图附件（按 SHA-256 存入本地媒体库）；大图与所有非图片文件附件（PDF/Word/Excel/ZIP 等）<b>不下载到本地</b>，仅保留文件名、大小与原始 Gmail 邮件链接，需要时可一键前往 Gmail 自行下载。
-          </div>
-          <div class="row">
-            <button id="btn-auth" class="primary" ${state.busy || !ex.client_id ? 'disabled' : ''}>
-              ${state.authWaiting ? '等待浏览器授权…（点此重试）' : ex.logged_in ? '重新授权 Gmail' : '使用 Google 登录授权'}
-            </button>
-            <button id="btn-reset" ${state.busy ? 'disabled' : ''}>重置增量游标</button>
-          </div>
+          ${authSection}
         </div>
       </div>
 
       <div class="card">
-        <div class="card-hd"><strong>抓取与附件策略</strong></div>
+        <div class="card-hd">
+          <strong>抓取与省空间附件策略</strong>
+          <button id="btn-save-opts" ${state.busy ? 'disabled' : ''}>保存抓取策略</button>
+        </div>
         <div class="card-bd">
+          <div class="tip">
+            仅保留邮件文本正文与 <b>≤ ${esc(ex.max_image_mb ?? 2)} MB</b> 的小图（按 SHA-256 存入本地媒体库）；<b>大图与所有非图片文件附件（PDF/Word/Excel/ZIP 等）根本不会下载到本地</b>，仅记录文件名、大小与原始 Gmail 链接，需要时可一键前往 Gmail 网页下载。
+          </div>
           <div class="field">
-            <label for="f-query">Gmail 检索条件（与 Gmail 搜索框语法一致）</label>
+            <label for="f-query">Gmail 检索条件（与 Gmail 网页搜索框语法一致）</label>
             <input id="f-query" value="${esc(ex.query || '')}" placeholder="in:inbox -category:promotions -category:social" />
-            <div class="meta">默认抓取收件箱且排除推广与社交通知邮件；也可改为 <code>in:inbox</code> 或指定 <code>label:work</code>。</div>
+            <div class="meta">默认抓取收件箱且排除推广与社交通知；也可改为 <code>in:inbox</code> 或指定 <code>label:work</code>。</div>
           </div>
           <div class="grid2">
             <div class="field">
@@ -147,48 +219,48 @@
               </select>
             </div>
             <div class="field">
-              <label for="f-proxy">HTTP 代理（可选）</label>
-              <input id="f-proxy" value="${esc(ex.proxy_url || '')}" placeholder="http://127.0.0.1:7897（留空跟随环境变量）" />
+              <label for="f-proxy">代理地址（可选，留空自动探测系统代理）</label>
+              <input id="f-proxy" value="${esc(ex.proxy_url || '')}" placeholder="${ex.detected_proxy ? '已自动检测到 ' + esc(ex.detected_proxy) : '留空自动探测（支持 http:// 或 socks5://）'}" />
             </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-hd"><strong>Google OAuth 2.0 凭据（仅只读 <code>gmail.readonly</code>）</strong></div>
-        <div class="card-bd">
-          ${ex.oauth_callback_url ? `
-          <div class="field">
-            <label>授权回调 URI（复制到 Google Cloud OAuth 客户端「已获授权的重定向 URI」）</label>
-            <div class="row">
-              <code style="flex:1">${esc(ex.oauth_callback_url)}</code>
-              <button id="btn-copy-cb" type="button">复制</button>
-            </div>
-          </div>` : ''}
-          <div class="field">
-            <label for="f-client">OAuth Client ID（或直接粘贴整段 credentials.json）</label>
-            <textarea id="f-client" rows="2" placeholder="xxxx.apps.googleusercontent.com 或粘贴下载的 credentials.json">${esc(ex.client_id || '')}</textarea>
-          </div>
-          <div class="field">
-            <label for="f-secret">Client Secret（可选，安全存隔离凭据）</label>
-            <input id="f-secret" type="password" placeholder="${ex.has_client_secret ? '已配置，留空保持不变' : '若为 Web/Desktop OAuth 客户端可填写或直接贴 JSON'}" />
-          </div>
-          <div class="row">
-            <button id="btn-save" class="primary" ${state.busy ? 'disabled' : ''}>保存配置</button>
           </div>
         </div>
       </div>
     `;
 
+    document.getElementById('tab-app')?.addEventListener('click', () => {
+      state.mode = 'app_password'; state.err = ''; render();
+    });
+    document.getElementById('tab-oauth')?.addEventListener('click', () => {
+      state.mode = 'oauth'; state.err = ''; render();
+    });
+
+    document.getElementById('btn-open-apppwd')?.addEventListener('click', async () => {
+      try { await bridge.openExternal('https://myaccount.google.com/apppasswords'); } catch {}
+    });
+
     document.getElementById('btn-copy-cb')?.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(ex.oauth_callback_url); bridge.toast('已复制回调 URI'); } catch {}
     });
 
-    document.getElementById('btn-save')?.addEventListener('click', async () => {
+    document.getElementById('btn-connect')?.addEventListener('click', async () => {
       state.busy = true; state.err = ''; render();
       try {
-        state.status = await bridge.call('saveSettings', readForm());
-        bridge.toast('已保存 Gmail 配置');
+        state.status = await bridge.call('saveSettings', readForm(true));
+        const stState = state.status?.readiness?.state;
+        if (stState === 'ready') {
+          bridge.toast('Gmail 连接成功');
+        } else if (state.status?.readiness?.message) {
+          state.err = state.status.readiness.message;
+        }
+      } catch (e) { state.err = e.message || String(e); }
+      finally { state.busy = false; render(); }
+    });
+
+    document.getElementById('btn-save-opts')?.addEventListener('click', async () => {
+      state.busy = true; state.err = ''; render();
+      try {
+        state.status = await bridge.call('saveSettings', readForm(false));
+        bridge.toast('已保存抓取策略');
       } catch (e) { state.err = e.message || String(e); }
       finally { state.busy = false; render(); }
     });
@@ -196,7 +268,7 @@
     document.getElementById('btn-auth')?.addEventListener('click', async () => {
       state.busy = true; state.err = ''; render();
       try {
-        await bridge.call('saveSettings', readForm());
+        await bridge.call('saveSettings', readForm(false));
         const res = await bridge.call('startAuth', {});
         state.authWaiting = true;
         await bridge.openExternal(res.authUrl);
@@ -209,7 +281,8 @@
       state.busy = true; state.err = ''; render();
       try {
         state.status = await bridge.call('testConnection', {});
-        bridge.toast('已完成 Gmail 连接检测');
+        if (state.status?.readiness?.state === 'ready') bridge.toast('Gmail 连接正常');
+        else state.err = state.status?.readiness?.message || '连接异常';
       } catch (e) { state.err = e.message || String(e); }
       finally { state.busy = false; render(); }
     });
