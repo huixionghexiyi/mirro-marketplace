@@ -1,0 +1,18 @@
+{
+  "$schema": "../../schemas/declarative-provider.schema.json",
+  "id": "my_coding_agent",
+  "title": "My Coding Agent",
+  "description": "免代码采集 ~/.my-agent/sessions 下的 JSONL 编码对话（自动享受脱敏与防自引用）。",
+  "badge": "MA",
+  "accentColor": "#FF9F0A",
+  "format": "jsonl",
+  "root_dir": "~/.my-agent/sessions",
+  "file_pattern": "*.jsonl",
+  "role_path": "role",
+  "content_path": "content",
+  "time_path": "timestamp",
+  "project_path": "cwd",
+  "session_id_path": "session_id",
+  "user_roles": ["user", "human"],
+  "assistant_roles": ["assistant", "model"]
+}

@@ -1,0 +1,36 @@
+{
+  "name": "@mirro-community/agent-provider-example",
+  "version": "0.1.0",
+  "description": "模板：挂接在 agent_session 父容器下的二级编码 Agent 会话子插件。",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "keywords": ["dsh-bundle", "mirro-plugin", "mirro-agent-provider", "example"],
+  "exports": {
+    ".": "./lib/index.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": ["lib", "cordis.patch.yml", "README.md"],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "mirro": {
+    "pluginKind": "source-subplugin",
+    "hostSource": "agent_session",
+    "providerId": "example_agent",
+    "title": "Example Agent",
+    "badge": "EA",
+    "accentColor": "#5856D6",
+    "category": "agent",
+    "driver": "纯 ESM 二级子插件",
+    "probePaths": ["~/.example-agent/sessions"],
+    "ui": { "mode": "schema" }
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1 || ^4.1.0 || ^4.2.0"
+  }
+}

@@ -1,0 +1,270 @@
+{
+  "$schema": "./schemas/marketplace.schema.json",
+  "schema": "mirro.marketplace/v1",
+  "id": "huixionghexiyi.mirro-marketplace",
+  "name": "Mirro Official Marketplace",
+  "description": "Mirro 官方统一能力市场：同时收录数据源采集器插件（DSH Source / Sub-plugin / 声明式适配器）与 AI 数据分析规则包（.md Task Packs）。支持任意外部 AI Agent 阅读 AGENTS.md 后自主贡献。",
+  "homepage": "https://github.com/huixionghexiyi/mirro-marketplace",
+  "repository": {
+    "provider": "github",
+    "url": "https://github.com/huixionghexiyi/mirro-marketplace",
+    "defaultBranch": "main"
+  },
+  "maintainer": {
+    "name": "huixionghexiyi",
+    "url": "https://github.com/huixionghexiyi"
+  },
+  "trustLevel": "official",
+  "minMirroVersion": "0.1.0",
+  "updatedAt": "2026-12-26T12:10:24Z",
+  "sources": [
+    {
+      "id": "rss_feed",
+      "pkg": "@mirro-community/source-rss-feed",
+      "version": "0.1.0",
+      "title": "RSS / Atom 订阅源",
+      "description": "零外部依赖采集 RSS 2.0 与 Atom 订阅源文章，支持按源增量游标、正文清洗与私有源 Bearer Token。",
+      "badge": "RS",
+      "accentColor": "#FF9500",
+      "category": "feed",
+      "uiMode": "schema",
+      "driver": "纯 ESM · Node 内置 fetch（零外部依赖）",
+      "capabilities": [
+        "pull",
+        "time_range"
+      ],
+      "platforms": [
+        "darwin",
+        "win32",
+        "linux"
+      ],
+      "author": "Mirro Community",
+      "license": "MIT",
+      "tags": [
+        "rss",
+        "atom",
+        "feed",
+        "blog",
+        "news"
+      ],
+      "delivery": {
+        "type": "git-path",
+        "path": "sources/rss-feed"
+      }
+    },
+    {
+      "id": "local_markdown",
+      "pkg": "@mirro-community/source-local-markdown",
+      "version": "0.1.0",
+      "title": "本地 Markdown / Obsidian",
+      "description": "增量采集本机 Markdown / Obsidian 笔记目录，支持 Frontmatter 标题与 #标签提取，修改笔记时幂等 upsert 更新。",
+      "badge": "MD",
+      "accentColor": "#5856D6",
+      "category": "docs",
+      "uiMode": "schema",
+      "driver": "纯 ESM · 本机只读文件扫描（零外部依赖）",
+      "capabilities": [
+        "pull",
+        "time_range"
+      ],
+      "platforms": [
+        "darwin",
+        "win32",
+        "linux"
+      ],
+      "author": "Mirro Community",
+      "license": "MIT",
+      "tags": [
+        "markdown",
+        "obsidian",
+        "notes",
+        "local"
+      ],
+      "delivery": {
+        "type": "git-path",
+        "path": "sources/local-markdown"
+      }
+    }
+  ],
+  "subplugins": [],
+  "declarative": [
+    {
+      "id": "continue_dev",
+      "hostSource": "agent_session",
+      "version": "0.1.0",
+      "title": "Continue.dev",
+      "description": "免代码增量采集 Continue.dev（VS Code / JetBrains）本地 JSON 会话历史，自动脱敏并按工作区归类。",
+      "badge": "CN",
+      "accentColor": "#0A84FF",
+      "probePaths": [
+        "~/.continue/sessions"
+      ],
+      "author": "Mirro Community",
+      "tags": [
+        "agent",
+        "continue",
+        "vscode",
+        "declarative"
+      ],
+      "delivery": {
+        "type": "file",
+        "path": "declarative/agent_session/continue_dev.json",
+        "sha256": "8fc047a7904d1ebc055dd6ae9a5e599c195f4c3643d737e4a01a6142f16fd79a"
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "id": "weekly-okr",
+      "pkg": "@mirro/task-weekly-okr",
+      "version": "0.9.0",
+      "name": "周报与 OKR 复盘",
+      "icon": "📈",
+      "description": "每周五自动聚合同周多源记录、每日总结与已完成待办，生成面向团队同步的周报与 KR 进度草稿。",
+      "category": "复盘沉淀",
+      "dest": "daily",
+      "effort": "high",
+      "scheduleMode": "timed",
+      "tools": [
+        "search_events",
+        "read_card_index",
+        "read_pull_stats",
+        "draft_daily_review"
+      ],
+      "author": "Mirro Official",
+      "tags": [
+        "weekly",
+        "okr",
+        "summary"
+      ],
+      "delivery": {
+        "type": "file",
+        "path": "tasks/weekly-okr.md",
+        "sha256": "9bfcfd36599d8beefe511bf1c329c2717321542448e27b3800a9c41d5e183f4e"
+      }
+    },
+    {
+      "id": "meeting-minutes",
+      "pkg": "@mirro/task-meeting-minutes",
+      "version": "0.8.2",
+      "name": "会议纪要与行动项",
+      "icon": "🎙️",
+      "description": "识别群聊与听记中的会议记录，提炼决议结论、负责人、截止时间并拆解跟进待办。",
+      "category": "会议办公",
+      "dest": "triage",
+      "effort": "medium",
+      "scheduleMode": "event",
+      "tools": [
+        "search_events",
+        "read_card_index",
+        "propose_todo"
+      ],
+      "author": "Mirro Official",
+      "tags": [
+        "meeting",
+        "action-items",
+        "triage"
+      ],
+      "delivery": {
+        "type": "file",
+        "path": "tasks/meeting-minutes.md",
+        "sha256": "4f446b7272d0a12d99907af90311e560c98cf66598269b05e20600bfd683bbf6"
+      }
+    },
+    {
+      "id": "bug-postmortem",
+      "pkg": "@mirro-community/task-bug-postmortem",
+      "version": "0.5.1",
+      "name": "故障复盘与根因归档",
+      "icon": "🛠️",
+      "description": "聚合告警群与本地 Agent 排障会话，提炼时间线、5-Why 根因分析与可复用防呆知识卡候选。",
+      "category": "工程研效",
+      "dest": "triage",
+      "effort": "high",
+      "scheduleMode": "manual",
+      "tools": [
+        "search_events",
+        "read_card_index",
+        "propose_todo"
+      ],
+      "recommendedSources": [
+        "agent_session",
+        "dingtalk"
+      ],
+      "author": "Mirro Community",
+      "tags": [
+        "postmortem",
+        "sre",
+        "debugging"
+      ],
+      "delivery": {
+        "type": "file",
+        "path": "tasks/bug-postmortem.md",
+        "sha256": "507917047ea2d4fb9e72387c11b1e87bc683596dc0fb7dc1b68e112dafa2d5e5"
+      }
+    },
+    {
+      "id": "web-brief",
+      "pkg": "@mirro-community/task-web-brief",
+      "version": "0.4.0",
+      "name": "技术资讯每日简报",
+      "icon": "📰",
+      "description": "每天早晨浓缩 RSS 订阅文章、收藏链接与群聊分享，只保留与当前项目最相关的 5 条精华。",
+      "category": "信息简报",
+      "dest": "daily",
+      "effort": "low",
+      "scheduleMode": "timed",
+      "tools": [
+        "search_events",
+        "read_card_index",
+        "draft_daily_review"
+      ],
+      "recommendedSources": [
+        "rss_feed"
+      ],
+      "author": "Mirro Community",
+      "tags": [
+        "rss",
+        "brief",
+        "daily"
+      ],
+      "delivery": {
+        "type": "file",
+        "path": "tasks/web-brief.md",
+        "sha256": "6d85ffec747675b21c35055318fd68d6f3ad33b44e806dd0fe76e033725592c4"
+      }
+    },
+    {
+      "id": "code-review-digest",
+      "pkg": "@mirro-community/task-code-review-digest",
+      "version": "0.1.0",
+      "name": "代码评审与架构共识摘要",
+      "icon": "🔍",
+      "description": "汇聚群聊与本地 Agent 会话里的 PR 讨论与方案评审，提炼阻塞缺陷、架构共识与可延后优化。",
+      "category": "工程研效",
+      "dest": "triage",
+      "effort": "medium",
+      "scheduleMode": "timed",
+      "tools": [
+        "search_events",
+        "read_card_index",
+        "propose_todo"
+      ],
+      "recommendedSources": [
+        "agent_session",
+        "dingtalk"
+      ],
+      "author": "Mirro Community",
+      "tags": [
+        "code-review",
+        "pr",
+        "engineering"
+      ],
+      "delivery": {
+        "type": "file",
+        "path": "tasks/code-review-digest.md",
+        "sha256": "637c210cad5cf9bd5e459a9bcd2d49126b17786abf821a8369be4595a1167de0"
+      }
+    }
+  ]
+}

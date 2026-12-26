@@ -1,0 +1,18 @@
+{
+  "$schema": "../../schemas/declarative-provider.schema.json",
+  "id": "continue_dev",
+  "title": "Continue.dev",
+  "description": "免代码增量采集 Continue.dev（VS Code / JetBrains）本地 JSON 会话历史，自动脱敏并按工作区归类。",
+  "badge": "CN",
+  "accentColor": "#0A84FF",
+  "format": "json",
+  "root_dir": "~/.continue/sessions",
+  "file_pattern": "*.json",
+  "messages_path": "history",
+  "role_path": "message.role",
+  "content_path": "message.content",
+  "project_path": "workspaceDirectory",
+  "session_id_path": "sessionId",
+  "user_roles": ["user"],
+  "assistant_roles": ["assistant"]
+}

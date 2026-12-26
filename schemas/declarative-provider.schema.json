@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/huixionghexiyi/mirro-marketplace/main/schemas/declarative-provider.schema.json",
+  "title": "Mirro Declarative Agent Session Provider Spec",
+  "description": "Zero-code JSONL/JSON session adapter specification consumed by `@mirro/source-agent-session`'s declarative engine.",
+  "type": "object",
+  "required": ["id", "title", "format", "root_dir", "role_path", "content_path"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{1,47}$",
+      "description": "Unique provider ID (must not collide with code sub-plugins like claude, codex, gemini, cursor, opencode, antigravity)."
+    },
+    "title": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "description": { "type": "string", "maxLength": 300 },
+    "badge": { "type": "string", "minLength": 1, "maxLength": 2 },
+    "accentColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+    "format": {
+      "type": "string",
+      "enum": ["jsonl", "json"],
+      "description": "Log file format. `jsonl` reads incrementally by byte offset; `json` reads array or `messages_path` incrementally by item index."
+    },
+    "root_dir": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Default directory to scan (supports `~` expansion, e.g. `~/.continue/sessions`)."
+    },
+    "file_pattern": {
+      "type": "string",
+      "description": "Wildcard filename filter (defaults to `*.jsonl` or `*.json`)."
+    },
+    "messages_path": {
+      "type": "string",
+      "description": "For `json` objects containing a message array (e.g. `history` or `$.messages`). Supports dot/index syntax `$.a.b[0].c`."
+    },
+    "role_path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Dot/index path to the turn role field inside each record (e.g. `message.role` or `role`)."
+    },
+    "content_path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Dot/index path to the turn text/content field inside each record (supports string, array of `{text|content}`, or `{text|content}` object)."
+    },
+    "time_path": {
+      "type": "string",
+      "description": "Optional dot/index path to ISO-8601 or epoch timestamp."
+    },
+    "project_path": {
+      "type": "string",
+      "description": "Optional dot/index path to workspace/project directory (used for channel naming and self-reference exclusion)."
+    },
+    "session_id_path": {
+      "type": "string",
+      "description": "Optional dot/index path to session ID (defaults to filename stem)."
+    },
+    "user_roles": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Role values mapped to user turns (defaults: user, human, input, prompt, 1)."
+    },
+    "assistant_roles": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Role values mapped to assistant turns (defaults: assistant, ai, model, bot, gemini, claude, 2)."
+    }
+  }
+}

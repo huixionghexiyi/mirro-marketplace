@@ -1,0 +1,282 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/huixionghexiyi/mirro-marketplace/main/schemas/marketplace.schema.json",
+  "title": "Mirro Marketplace Manifest (v1)",
+  "description": "Root discovery and catalog manifest (`mirro-marketplace.json`) for any GitHub, GitLab, or self-hosted Git Mirro marketplace hosting both Data Source Collectors and AI Data Analysis Rules.",
+  "type": "object",
+  "required": ["schema", "id", "name", "description", "sources", "subplugins", "declarative", "tasks"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema": {
+      "const": "mirro.marketplace/v1",
+      "description": "Hard discovery fingerprint used by Mirro clients to verify a GitHub/GitLab repository is a valid Mirro marketplace."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{2,63}$",
+      "description": "Globally unique marketplace identifier (recommended: `<org-or-user>.<repo-slug>`)."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "description": "Human-readable marketplace name displayed in Mirro Studio."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 400
+    },
+    "homepage": {
+      "type": "string",
+      "format": "uri"
+    },
+    "repository": {
+      "type": "object",
+      "required": ["provider", "url"],
+      "additionalProperties": false,
+      "properties": {
+        "provider": { "type": "string", "enum": ["github", "gitlab", "git"] },
+        "url": { "type": "string", "format": "uri" },
+        "defaultBranch": { "type": "string", "minLength": 1 }
+      }
+    },
+    "maintainer": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "format": "uri" },
+        "contact": { "type": "string" }
+      }
+    },
+    "trustLevel": {
+      "type": "string",
+      "enum": ["official", "verified", "community", "private"],
+      "default": "community"
+    },
+    "minMirroVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "sources": {
+      "type": "array",
+      "description": "Top-level Data Source Collector plugins (`MirroSourcePlugin`).",
+      "items": { "$ref": "#/$defs/sourceEntry" }
+    },
+    "subplugins": {
+      "type": "array",
+      "description": "Second-level sub-plugins bound to a host source (e.g., `agent_session` coding agent providers).",
+      "items": { "$ref": "#/$defs/subpluginEntry" }
+    },
+    "declarative": {
+      "type": "array",
+      "description": "Zero-code declarative JSONL/JSON adapters installed directly into a host source config.",
+      "items": { "$ref": "#/$defs/declarativeEntry" }
+    },
+    "tasks": {
+      "type": "array",
+      "description": "AI Data Analysis Rule packs (4-layer Markdown `.md` files with YAML frontmatter).",
+      "items": { "$ref": "#/$defs/taskEntry" }
+    }
+  },
+  "$defs": {
+    "semver": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$"
+    },
+    "hexColor": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "pluginDelivery": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["type", "path"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "git-path" },
+            "path": { "type": "string", "pattern": "^(sources|subplugins)/[a-zA-Z0-9._/-]+$" },
+            "ref": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "url"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "git" },
+            "url": { "type": "string", "format": "uri" },
+            "ref": { "type": "string" },
+            "path": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "package"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "npm" },
+            "package": { "type": "string", "minLength": 1 },
+            "range": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "url"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "tarball" },
+            "url": { "type": "string", "format": "uri" },
+            "sha256": { "$ref": "#/$defs/sha256" }
+          }
+        }
+      ]
+    },
+    "fileDelivery": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["type", "path"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "file" },
+            "path": { "type": "string", "minLength": 1 },
+            "sha256": { "$ref": "#/$defs/sha256" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "url"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "url" },
+            "url": { "type": "string", "format": "uri" },
+            "sha256": { "$ref": "#/$defs/sha256" }
+          }
+        }
+      ]
+    },
+    "sourceEntry": {
+      "type": "object",
+      "required": ["id", "pkg", "version", "title", "description", "badge", "category", "uiMode", "capabilities", "author", "delivery"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{1,47}$" },
+        "pkg": { "type": "string", "minLength": 3 },
+        "version": { "$ref": "#/$defs/semver" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "badge": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "accentColor": { "$ref": "#/$defs/hexColor" },
+        "category": { "type": "string", "enum": ["im", "agent", "mail", "feed", "docs", "dev", "custom"] },
+        "uiMode": { "type": "string", "enum": ["schema", "custom"] },
+        "driver": { "type": "string", "maxLength": 120 },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "enum": ["pull", "watch", "webhook", "manual_import", "conversations", "detect_me", "media", "time_range", "reconcile_names"]
+          }
+        },
+        "platforms": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["darwin", "win32", "linux"] }
+        },
+        "author": { "type": "string", "minLength": 1 },
+        "license": { "type": "string" },
+        "homepage": { "type": "string", "format": "uri" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "delivery": { "$ref": "#/$defs/pluginDelivery" }
+      }
+    },
+    "subpluginEntry": {
+      "type": "object",
+      "required": ["id", "hostSource", "providerId", "pkg", "version", "title", "description", "badge", "category", "uiMode", "author", "delivery"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{1,47}$" },
+        "hostSource": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{1,47}$" },
+        "providerId": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{1,47}$" },
+        "pkg": { "type": "string", "minLength": 3 },
+        "version": { "$ref": "#/$defs/semver" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "badge": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "accentColor": { "$ref": "#/$defs/hexColor" },
+        "category": { "type": "string", "enum": ["im", "agent", "mail", "feed", "docs", "dev", "custom"] },
+        "uiMode": { "type": "string", "enum": ["schema", "custom"] },
+        "driver": { "type": "string", "maxLength": 120 },
+        "probePaths": { "type": "array", "items": { "type": "string" } },
+        "platforms": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["darwin", "win32", "linux"] }
+        },
+        "author": { "type": "string", "minLength": 1 },
+        "license": { "type": "string" },
+        "homepage": { "type": "string", "format": "uri" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "delivery": { "$ref": "#/$defs/pluginDelivery" }
+      }
+    },
+    "declarativeEntry": {
+      "type": "object",
+      "required": ["id", "hostSource", "version", "title", "description", "badge", "author", "delivery"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{1,47}$" },
+        "hostSource": { "type": "string", "const": "agent_session" },
+        "version": { "$ref": "#/$defs/semver" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "badge": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "accentColor": { "$ref": "#/$defs/hexColor" },
+        "probePaths": { "type": "array", "items": { "type": "string" } },
+        "author": { "type": "string", "minLength": 1 },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "delivery": { "$ref": "#/$defs/fileDelivery" }
+      }
+    },
+    "taskEntry": {
+      "type": "object",
+      "required": ["id", "pkg", "version", "name", "icon", "description", "category", "dest", "tools", "author", "delivery"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+        "pkg": { "type": "string", "minLength": 3 },
+        "version": { "$ref": "#/$defs/semver" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "icon": { "type": "string", "minLength": 1, "maxLength": 8 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "dest": { "type": "string", "enum": ["triage", "daily", "vault"] },
+        "effort": { "type": "string", "enum": ["low", "medium", "high"] },
+        "scheduleMode": { "type": "string", "enum": ["manual", "timed", "event"] },
+        "tools": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "recommendedSources": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "author": { "type": "string", "minLength": 1 },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "delivery": { "$ref": "#/$defs/fileDelivery" }
+      }
+    }
+  }
+}

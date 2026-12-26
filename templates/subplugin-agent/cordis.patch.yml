@@ -1,0 +1,3 @@
+- insert:
+    - id: mirro-agent-provider-example
+      name: '@mirro-community/agent-provider-example'

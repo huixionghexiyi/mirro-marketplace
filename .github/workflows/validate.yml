@@ -1,0 +1,27 @@
+name: Validate Mirro Marketplace
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check SHA-256 index freshness
+        run: node scripts/build-index.mjs --check
+
+      - name: Validate manifest, plugins, and analysis rules
+        run: node scripts/validate.mjs
+
+      - name: Run reference plugin unit tests
+        run: node --test scripts/test-plugins.mjs

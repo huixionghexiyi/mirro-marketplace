@@ -1,0 +1,34 @@
+{
+  "name": "@mirro-community/source-local-markdown",
+  "version": "0.1.0",
+  "description": "增量采集本机 Markdown / Obsidian 笔记目录，支持 Frontmatter 标题与 #标签提取，修改笔记时幂等 upsert 更新。",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "keywords": ["dsh-bundle", "mirro-plugin", "mirro-source", "markdown", "obsidian", "notes"],
+  "exports": {
+    ".": "./lib/index.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": ["lib", "cordis.patch.yml", "README.md"],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "mirro": {
+    "pluginKind": "source",
+    "sourceId": "local_markdown",
+    "title": "本地 Markdown / Obsidian",
+    "badge": "MD",
+    "accentColor": "#5856D6",
+    "category": "docs",
+    "driver": "纯 ESM · 本机只读文件扫描（零外部依赖）",
+    "ui": { "mode": "schema" }
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1 || ^4.1.0 || ^4.2.0"
+  }
+}

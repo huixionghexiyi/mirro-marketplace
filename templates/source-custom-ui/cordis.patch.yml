@@ -1,0 +1,3 @@
+- insert:
+    - id: mirro-source-custom-ui-example
+      name: '@mirro-community/source-custom-ui-example'
