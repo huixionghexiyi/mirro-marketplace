@@ -1,0 +1,56 @@
+{
+  "name": "@mirro/agent-provider-antigravity",
+  "version": "0.1.0",
+  "description": "采集 Antigravity 与 Orca 会话 transcript.jsonl，自动关联 SQLite 工作区与标题，内置独立双目录配置 UI。",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "keywords": [
+    "dsh-bundle",
+    "mirro-plugin",
+    "mirro-agent-provider",
+    "antigravity"
+  ],
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "ui",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "mirro": {
+    "pluginKind": "source-subplugin",
+    "hostSource": "agent_session",
+    "providerId": "antigravity",
+    "title": "Antigravity",
+    "badge": "A",
+    "accentColor": "#34C759",
+    "category": "agent",
+    "driver": "嵌套 UI 子插件 · node:sqlite / sqlite3 只读双引擎",
+    "probePaths": [
+      "~/.gemini/antigravity",
+      "~/Library/Application Support/orca/agy-sessions"
+    ],
+    "ui": {
+      "mode": "custom",
+      "entry": "./ui/index.html"
+    }
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1 || ^4.1.0 || ^4.2.0"
+  }
+}

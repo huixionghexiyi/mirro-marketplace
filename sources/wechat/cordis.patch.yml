@@ -1,0 +1,3 @@
+- insert:
+    - id: mirro-source-wechat
+      name: '@mirro/source-wechat'

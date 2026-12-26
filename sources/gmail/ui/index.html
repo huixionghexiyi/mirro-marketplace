@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gmail 邮箱 · 插件配置</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px;
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+    background: var(--bg, #f6f6f7); color: var(--ink, #1d1d1f);
+  }
+  .stack { display: flex; flex-direction: column; gap: 14px; max-width: 760px; margin: 0 auto; }
+  .card { background: var(--card, #ffffff); border: 1px solid var(--line-light, #e5e5ea); border-radius: 13px; overflow: hidden; }
+  .card-hd { padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line-light, #e5e5ea); }
+  .card-bd { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 12px; font-weight: 500; color: var(--ink, #1d1d1f); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; background: var(--sidebar, #f2f2f7); border: 1px solid var(--line-light, #e5e5ea); font-size: 11.5px; color: var(--ink-sec, #6e6e73); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #8e8e93; }
+  .dot.ok { background: #34c759; } .dot.warn { background: #ff9f0a; } .dot.err { background: #ff3b30; }
+  input, textarea, select {
+    width: 100%; padding: 7px 10px; border-radius: 9px;
+    border: 1px solid var(--line-light, #e5e5ea); background: var(--sidebar, #f2f2f7);
+    color: var(--ink, #1d1d1f); font-size: 12.5px; outline: none;
+  }
+  textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; resize: vertical; }
+  input:focus, textarea:focus, select:focus { border-color: var(--accent, #007aff); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; background: var(--sidebar, #f2f2f7); padding: 2px 6px; border-radius: 6px; word-break: break-all; }
+  button {
+    padding: 6px 12px; border-radius: 9px; border: 1px solid var(--line-light, #e5e5ea);
+    background: var(--sidebar, #f2f2f7); color: var(--ink, #1d1d1f); font-size: 12px; cursor: pointer;
+  }
+  button.primary { background: var(--accent, #007aff); border-color: var(--accent, #007aff); color: #fff; font-weight: 500; }
+  button.danger { color: #ff3b30; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .meta { font-size: 11.5px; color: var(--ink-sec, #6e6e73); }
+  .tip { padding: 10px 12px; border-radius: 9px; background: var(--sidebar, #f2f2f7); font-size: 12px; color: var(--ink-sec, #6e6e73); line-height: 1.55; }
+  .err { font-size: 12px; color: #ff3b30; word-break: break-word; }
+</style>
+</head>
+<body>
+<div class="stack" id="root">加载中…</div>
+<script src="/mirro/plugin-ui-sdk.js"></script>
+<script>
+(() => {
+  const bridge = window.MirroPluginUI.createClient();
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const state = { status: null, busy: false, err: '', authWaiting: false };
+
+  async function load(force = false) {
+    try {
+      state.err = '';
+      state.status = await bridge.getStatus(force);
+    } catch (e) {
+      state.err = e.message || String(e);
+    }
+    render();
+  }
+
+  bridge.onEvent('gmail:auth', () => {
+    state.authWaiting = false;
+    bridge.toast('Gmail 授权成功');
+    void load(true);
+  });
+
+  function readForm() {
+    const val = id => (document.getElementById(id)?.value ?? '').trim();
+    return {
+      client_input: val('f-client'),
+      client_secret: val('f-secret'),
+      query: val('f-query'),
+      max_messages: Number(val('f-max') || 50),
+      max_image_mb: Number(val('f-img-mb') || 2),
+      group_mode: val('f-group') || 'by_label',
+      proxy_url: val('f-proxy'),
+    };
+  }
+
+  function render() {
+    const root = document.getElementById('root');
+    const st = state.status;
+    if (!st) {
+      root.innerHTML = `<div class="card"><div class="card-bd">${state.err ? `<div class="err">${esc(state.err)}</div>` : '正在加载 Gmail 配置…'}</div></div>`;
+      return;
+    }
+    const r = st.readiness || { state: 'not_configured' };
+    const ex = st.extra || {};
+    const dotCls = r.state === 'ready' ? 'ok' : r.state === 'error' ? 'err' : 'warn';
+    const label = r.state === 'ready' ? '已连接' : r.state === 'not_logged_in' ? '待授权' : r.state === 'error' ? '异常' : '未配置';
+
+    root.innerHTML = `
+      <div class="card">
+        <div class="card-hd">
+          <div class="row">
+            <strong>Gmail 账号连接</strong>
+            <span class="pill"><span class="dot ${dotCls}"></span>${esc(label)}${ex.account_email ? ' · ' + esc(ex.account_email) : ''}</span>
+          </div>
+          <div class="row">
+            ${ex.logged_in ? `<button id="btn-test" ${state.busy ? 'disabled' : ''}>检测连接</button>` : ''}
+            ${ex.logged_in ? `<button id="btn-logout" class="danger" ${state.busy ? 'disabled' : ''}>退出账号</button>` : ''}
+          </div>
+        </div>
+        <div class="card-bd">
+          <div class="meta">${esc(r.message || '')}${ex.last_sync_at ? ' · 上次同步 ' + esc(ex.last_sync_at.slice(0, 16).replace('T', ' ')) : ''}</div>
+          ${state.err ? `<div class="err">${esc(state.err)}</div>` : ''}
+          <div class="tip">
+            <strong>存储策略（省空间）：</strong>仅保留邮件文本正文与 <b>≤ ${esc(ex.max_image_mb ?? 2)} MB</b> 的小图附件（按 SHA-256 存入本地媒体库）；大图与所有非图片文件附件（PDF/Word/Excel/ZIP 等）<b>不下载到本地</b>，仅保留文件名、大小与原始 Gmail 邮件链接，需要时可一键前往 Gmail 自行下载。
+          </div>
+          <div class="row">
+            <button id="btn-auth" class="primary" ${state.busy || !ex.client_id ? 'disabled' : ''}>
+              ${state.authWaiting ? '等待浏览器授权…（点此重试）' : ex.logged_in ? '重新授权 Gmail' : '使用 Google 登录授权'}
+            </button>
+            <button id="btn-reset" ${state.busy ? 'disabled' : ''}>重置增量游标</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd"><strong>抓取与附件策略</strong></div>
+        <div class="card-bd">
+          <div class="field">
+            <label for="f-query">Gmail 检索条件（与 Gmail 搜索框语法一致）</label>
+            <input id="f-query" value="${esc(ex.query || '')}" placeholder="in:inbox -category:promotions -category:social" />
+            <div class="meta">默认抓取收件箱且排除推广与社交通知邮件；也可改为 <code>in:inbox</code> 或指定 <code>label:work</code>。</div>
+          </div>
+          <div class="grid2">
+            <div class="field">
+              <label for="f-img-mb">小图自动下载阈值（MB）</label>
+              <input id="f-img-mb" type="number" step="0.5" min="0.1" max="10" value="${esc(ex.max_image_mb ?? 2)}" />
+              <div class="meta">仅 ≤ 此大小的图片下载到本地；超大图片与文件不下载。</div>
+            </div>
+            <div class="field">
+              <label for="f-max">单次最多抓取邮件数</label>
+              <input id="f-max" type="number" min="5" max="300" value="${esc(ex.max_messages ?? 50)}" />
+            </div>
+          </div>
+          <div class="grid2">
+            <div class="field">
+              <label for="f-group">信号流分组方式</label>
+              <select id="f-group">
+                <option value="by_label" ${ex.group_mode !== 'by_sender' ? 'selected' : ''}>按 Gmail 标签分组（推荐）</option>
+                <option value="by_sender" ${ex.group_mode === 'by_sender' ? 'selected' : ''}>按发件人分组</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="f-proxy">HTTP 代理（可选）</label>
+              <input id="f-proxy" value="${esc(ex.proxy_url || '')}" placeholder="http://127.0.0.1:7897（留空跟随环境变量）" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd"><strong>Google OAuth 2.0 凭据（仅只读 <code>gmail.readonly</code>）</strong></div>
+        <div class="card-bd">
+          ${ex.oauth_callback_url ? `
+          <div class="field">
+            <label>授权回调 URI（复制到 Google Cloud OAuth 客户端「已获授权的重定向 URI」）</label>
+            <div class="row">
+              <code style="flex:1">${esc(ex.oauth_callback_url)}</code>
+              <button id="btn-copy-cb" type="button">复制</button>
+            </div>
+          </div>` : ''}
+          <div class="field">
+            <label for="f-client">OAuth Client ID（或直接粘贴整段 credentials.json）</label>
+            <textarea id="f-client" rows="2" placeholder="xxxx.apps.googleusercontent.com 或粘贴下载的 credentials.json">${esc(ex.client_id || '')}</textarea>
+          </div>
+          <div class="field">
+            <label for="f-secret">Client Secret（可选，安全存隔离凭据）</label>
+            <input id="f-secret" type="password" placeholder="${ex.has_client_secret ? '已配置，留空保持不变' : '若为 Web/Desktop OAuth 客户端可填写或直接贴 JSON'}" />
+          </div>
+          <div class="row">
+            <button id="btn-save" class="primary" ${state.busy ? 'disabled' : ''}>保存配置</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('btn-copy-cb')?.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(ex.oauth_callback_url); bridge.toast('已复制回调 URI'); } catch {}
+    });
+
+    document.getElementById('btn-save')?.addEventListener('click', async () => {
+      state.busy = true; state.err = ''; render();
+      try {
+        state.status = await bridge.call('saveSettings', readForm());
+        bridge.toast('已保存 Gmail 配置');
+      } catch (e) { state.err = e.message || String(e); }
+      finally { state.busy = false; render(); }
+    });
+
+    document.getElementById('btn-auth')?.addEventListener('click', async () => {
+      state.busy = true; state.err = ''; render();
+      try {
+        await bridge.call('saveSettings', readForm());
+        const res = await bridge.call('startAuth', {});
+        state.authWaiting = true;
+        await bridge.openExternal(res.authUrl);
+        bridge.toast('已在浏览器打开 Google 授权页，完成后自动返回');
+      } catch (e) { state.err = e.message || String(e); }
+      finally { state.busy = false; render(); }
+    });
+
+    document.getElementById('btn-test')?.addEventListener('click', async () => {
+      state.busy = true; state.err = ''; render();
+      try {
+        state.status = await bridge.call('testConnection', {});
+        bridge.toast('已完成 Gmail 连接检测');
+      } catch (e) { state.err = e.message || String(e); }
+      finally { state.busy = false; render(); }
+    });
+
+    document.getElementById('btn-logout')?.addEventListener('click', async () => {
+      state.busy = true; state.err = ''; render();
+      try {
+        state.status = await bridge.call('logout', {});
+        bridge.toast('已退出 Gmail 账号');
+      } catch (e) { state.err = e.message || String(e); }
+      finally { state.busy = false; render(); }
+    });
+
+    document.getElementById('btn-reset')?.addEventListener('click', async () => {
+      state.busy = true; state.err = ''; render();
+      try {
+        const res = await bridge.call('resetCursor', {});
+        bridge.toast(res.message || '已重置游标');
+        await load(false);
+      } catch (e) { state.err = e.message || String(e); state.busy = false; render(); }
+    });
+  }
+
+  void load(false);
+})();
+</script>
+</body>
+</html>

@@ -195,6 +195,7 @@
           "type": "array",
           "items": { "type": "string", "enum": ["darwin", "win32", "linux"] }
         },
+        "origin": { "type": "string", "enum": ["official", "community"] },
         "author": { "type": "string", "minLength": 1 },
         "license": { "type": "string" },
         "homepage": { "type": "string", "format": "uri" },
@@ -224,6 +225,7 @@
           "type": "array",
           "items": { "type": "string", "enum": ["darwin", "win32", "linux"] }
         },
+        "origin": { "type": "string", "enum": ["official", "community"] },
         "author": { "type": "string", "minLength": 1 },
         "license": { "type": "string" },
         "homepage": { "type": "string", "format": "uri" },
@@ -273,6 +275,7 @@
           "type": "array",
           "items": { "type": "string" }
         },
+        "origin": { "type": "string", "enum": ["official", "community"] },
         "author": { "type": "string", "minLength": 1 },
         "tags": { "type": "array", "items": { "type": "string" } },
         "delivery": { "$ref": "#/$defs/fileDelivery" }

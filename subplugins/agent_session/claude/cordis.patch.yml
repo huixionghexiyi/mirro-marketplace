@@ -1,0 +1,3 @@
+- insert:
+    - id: mirro-agent-provider-claude
+      name: '@mirro/agent-provider-claude'

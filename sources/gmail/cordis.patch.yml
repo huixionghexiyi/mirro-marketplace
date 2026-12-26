@@ -1,0 +1,3 @@
+- insert:
+    - id: mirro-source-gmail
+      name: '@mirro-community/source-gmail'

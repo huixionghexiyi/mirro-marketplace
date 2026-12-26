@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cursor Workspace 配置</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 12px; font: 12.5px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; background: var(--surface, #f8f8fa); color: var(--ink, #1d1d1f); }
+  .card { background: var(--card, #fff); border: 1px solid var(--line-light, #e5e5ea); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: var(--sidebar, #f2f2f7); border: 1px solid var(--line-light, #e5e5ea); color: var(--ink-sec, #6e6e73); font-family: ui-monospace, Menlo, monospace; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: #8e8e93; }
+  .dot.ok { background: #34c759; }
+  .list { border: 1px solid var(--line-light, #e5e5ea); border-radius: 8px; overflow: hidden; }
+  .ws { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-top: 1px solid var(--line-light, #e5e5ea); cursor: pointer; }
+  .ws:first-child { border-top: none; }
+  .ws:hover { background: var(--sidebar, #f2f2f7); }
+  .meta { font-size: 11px; color: var(--ink-sec, #6e6e73); font-family: ui-monospace, Menlo, monospace; word-break: break-all; }
+  textarea { width: 100%; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line-light, #e5e5ea); background: var(--sidebar, #f2f2f7); color: var(--ink, #1d1d1f); font: 11.5px/1.4 ui-monospace, Menlo, monospace; resize: vertical; }
+  button.primary { padding: 6px 12px; border-radius: 8px; border: none; background: var(--accent, #007aff); color: #fff; font-size: 12px; font-weight: 500; cursor: pointer; }
+  button.primary:disabled { opacity: .5; cursor: not-allowed; }
+  .empty { padding: 14px; text-align: center; font-size: 12px; color: var(--ink-sec, #6e6e73); background: var(--sidebar, #f2f2f7); border-radius: 8px; }
+</style>
+</head>
+<body>
+<div class="card" id="app">正在只读扫描 Cursor Workspace…</div>
+<script src="/mirro/plugin-ui-sdk.js"></script>
+<script>
+(() => {
+  const bridge = window.MirroPluginUI.createClient();
+  const state = { data: null, disabled: new Set(), busy: false, err: '' };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  async function load() {
+    try {
+      state.err = '';
+      const res = await bridge.call('listWorkspaces');
+      state.data = res;
+      state.disabled = new Set((res.workspaces || []).filter(w => !w.enabled).map(w => w.id));
+    } catch (e) { state.err = e.message || String(e); }
+    render();
+  }
+
+  async function save() {
+    state.busy = true; render();
+    try {
+      const ta = document.getElementById('ta-dirs');
+      const custom_dirs = (ta?.value || '').split('\n').map(s => s.trim()).filter(Boolean);
+      await bridge.call('saveWorkspaces', { disabled_workspaces: [...state.disabled], custom_dirs });
+      bridge.toast('已保存 Cursor Workspace 筛选配置');
+      await load();
+    } catch (e) { state.err = e.message || String(e); }
+    state.busy = false; render();
+  }
+
+  function render() {
+    const el = document.getElementById('app');
+    if (state.err) { el.innerHTML = `<div style="color:#ff3b30">${esc(state.err)}</div>`; return; }
+    const d = state.data;
+    if (!d) return;
+    const list = d.workspaces || [];
+    el.innerHTML = `
+      <div class="row">
+        <strong>选择要采集的 Cursor Workspace</strong>
+        <span class="pill"><span class="dot ${d.engine !== 'unavailable' ? 'ok' : ''}"></span>state.vscdb 只读 (${esc(d.engine)})</span>
+      </div>
+      ${list.length === 0 ? `<div class="empty">未在默认目录探测到 Cursor workspaceStorage，可在下方填入自定义路径。</div>` : `
+        <div class="list">
+          ${list.map(w => `
+            <label class="ws">
+              <div style="display:flex;align-items:center;gap:8px;min-width:0">
+                <input type="checkbox" data-ws="${esc(w.id)}" ${state.disabled.has(w.id) ? '' : 'checked'} />
+                <div style="min-width:0">
+                  <div><strong>${esc(w.name)}</strong></div>
+                  <div class="meta">${esc(w.folder || w.id)}</div>
+                </div>
+              </div>
+              <span class="pill">${w.sessionCount} 会话</span>
+            </label>
+          `).join('')}
+        </div>
+      `}
+      <div>
+        <div style="font-size:12px;margin-bottom:4px">自定义 workspaceStorage 目录（每行一个，留空使用系统默认）</div>
+        <textarea id="ta-dirs" rows="2" placeholder="~/Library/Application Support/Cursor/User/workspaceStorage">${esc((d.custom_dirs || []).join('\n'))}</textarea>
+      </div>
+      <div class="row">
+        <span class="meta">已启用 ${list.filter(w => !state.disabled.has(w.id)).length}/${list.length} 个工作区</span>
+        <button id="btn-save" class="primary" ${state.busy ? 'disabled' : ''}>保存工作区配置</button>
+      </div>
+    `;
+    el.querySelectorAll('[data-ws]').forEach(chk => {
+      chk.addEventListener('change', () => {
+        const id = chk.dataset.ws;
+        if (chk.checked) state.disabled.delete(id);
+        else state.disabled.add(id);
+        const meta = el.querySelector('.row:last-child .meta');
+        if (meta) meta.textContent = `已启用 ${list.filter(w => !state.disabled.has(w.id)).length}/${list.length} 个工作区`;
+      });
+    });
+    el.querySelector('#btn-save')?.addEventListener('click', () => void save());
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>

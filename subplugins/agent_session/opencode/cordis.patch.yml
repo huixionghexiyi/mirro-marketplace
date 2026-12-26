@@ -1,0 +1,3 @@
+- insert:
+    - id: mirro-agent-provider-opencode
+      name: '@mirro/agent-provider-opencode'

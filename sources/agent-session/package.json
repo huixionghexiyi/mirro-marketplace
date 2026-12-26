@@ -1,0 +1,51 @@
+{
+  "name": "@mirro/source-agent-session",
+  "version": "0.2.0",
+  "description": "本地 Agent 会话薄 Hub 容器：零内置采集器，统一托管脱敏/防自引用/游标/降噪管道、二级子插件市场与免代码声明式 JSONL 适配器。",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "keywords": [
+    "dsh-bundle",
+    "mirro-plugin",
+    "mirro-source",
+    "agent-session"
+  ],
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "ui",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "mirro": {
+    "pluginKind": "source",
+    "sourceId": "agent_session",
+    "title": "本地 Agent 会话",
+    "badge": "AI",
+    "accentColor": "#AF52DE",
+    "category": "agent",
+    "driver": "双层 Hub 容器 · 零内置 · 可热插拔二级子插件 + 声明式 JSONL",
+    "ui": {
+      "mode": "custom",
+      "entry": "./ui/index.html"
+    }
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1 || ^4.1.0 || ^4.2.0"
+  }
+}

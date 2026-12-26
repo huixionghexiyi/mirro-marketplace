@@ -3,7 +3,7 @@
   "schema": "mirro.marketplace/v1",
   "id": "huixionghexiyi.mirro-marketplace",
   "name": "Mirro Official Marketplace",
-  "description": "Mirro 官方统一能力市场：同时收录数据源采集器插件（DSH Source / Sub-plugin / 声明式适配器）与 AI 数据分析规则包（.md Task Packs）。支持任意外部 AI Agent 阅读 AGENTS.md 后自主贡献。",
+  "description": "Mirro 官方统一云端市场：托管全部官方与社区数据源采集器（钉钉 / 微信 / 本地 Agent 会话及 6 大编码 Agent 子插件 / Gmail 邮箱 / RSS / 本地 Markdown）与 AI 数据分析规则包（.md Task Packs）。支持外部 AI Agent 阅读 AGENTS.md 后自主贡献。",
   "homepage": "https://github.com/huixionghexiyi/mirro-marketplace",
   "repository": {
     "provider": "github",
@@ -16,8 +16,149 @@
   },
   "trustLevel": "official",
   "minMirroVersion": "0.1.0",
-  "updatedAt": "2026-12-26T12:10:24Z",
+  "updatedAt": "2026-12-26T12:38:30Z",
   "sources": [
+    {
+      "id": "dingtalk",
+      "pkg": "@mirro/source-dingtalk",
+      "version": "0.1.0",
+      "title": "钉钉工作消息",
+      "description": "通过 dws CLI 采集钉钉群聊与私聊消息，支持组织模糊找人、部门职位补全与单会话批量同步开关。",
+      "badge": "钉",
+      "accentColor": "#007AFF",
+      "category": "im",
+      "uiMode": "custom",
+      "driver": "本机 dws CLI（纯 TS Bundle）",
+      "capabilities": [
+        "pull",
+        "conversations",
+        "detect_me",
+        "media",
+        "time_range"
+      ],
+      "platforms": [
+        "darwin",
+        "win32",
+        "linux"
+      ],
+      "origin": "official",
+      "author": "Mirro Official",
+      "license": "MIT",
+      "tags": [
+        "dingtalk",
+        "im",
+        "dws"
+      ],
+      "delivery": {
+        "type": "git-path",
+        "path": "sources/dingtalk"
+      }
+    },
+    {
+      "id": "wechat",
+      "pkg": "@mirro/source-wechat",
+      "version": "0.1.0",
+      "title": "微信本地采集",
+      "description": "读取本机微信 4.x SQLCipher 消息、图片/语音/表情，支持一键密钥抓取、增量同步与备注改名归一。",
+      "badge": "微",
+      "accentColor": "#34C759",
+      "category": "im",
+      "uiMode": "custom",
+      "driver": "配合 Mirro 内置 mirro-wechat-helper 驱动",
+      "capabilities": [
+        "pull",
+        "conversations",
+        "detect_me",
+        "media",
+        "time_range",
+        "reconcile_names"
+      ],
+      "platforms": [
+        "darwin",
+        "win32"
+      ],
+      "origin": "official",
+      "author": "Mirro Official",
+      "license": "MIT",
+      "tags": [
+        "wechat",
+        "im",
+        "local"
+      ],
+      "delivery": {
+        "type": "git-path",
+        "path": "sources/wechat"
+      }
+    },
+    {
+      "id": "agent_session",
+      "pkg": "@mirro/source-agent-session",
+      "version": "0.2.0",
+      "title": "本地 Agent 会话",
+      "description": "本地 Agent 会话薄 Hub 容器：零内置采集器，统一托管脱敏/防自引用/游标/降噪管道、二级子插件市场与免代码声明式 JSONL 适配器。",
+      "badge": "AI",
+      "accentColor": "#AF52DE",
+      "category": "agent",
+      "uiMode": "custom",
+      "driver": "双层 Hub 容器 · 零内置 · 可热插拔二级子插件 + 声明式 JSONL",
+      "capabilities": [
+        "pull",
+        "time_range"
+      ],
+      "platforms": [
+        "darwin",
+        "win32",
+        "linux"
+      ],
+      "origin": "official",
+      "author": "Mirro Official",
+      "license": "MIT",
+      "tags": [
+        "agent",
+        "coding",
+        "hub"
+      ],
+      "delivery": {
+        "type": "git-path",
+        "path": "sources/agent-session"
+      }
+    },
+    {
+      "id": "gmail",
+      "pkg": "@mirro-community/source-gmail",
+      "version": "0.1.0",
+      "title": "Gmail 邮箱",
+      "description": "对接 Google Gmail REST API 增量采集邮件正文与小尺寸图片（自动入库 SHA-256 媒体指针）；大图与非图片文件附件不下载、不占空间，仅保留附件信息与原始 Gmail 链接。",
+      "badge": "GM",
+      "accentColor": "#EA4335",
+      "category": "mail",
+      "uiMode": "custom",
+      "driver": "纯 ESM · Gmail REST API v1 + OAuth 2.0 PKCE（零外部依赖）",
+      "capabilities": [
+        "pull",
+        "time_range",
+        "media",
+        "detect_me"
+      ],
+      "platforms": [
+        "darwin",
+        "win32",
+        "linux"
+      ],
+      "origin": "official",
+      "author": "Mirro Official",
+      "license": "MIT",
+      "tags": [
+        "gmail",
+        "google",
+        "email",
+        "mail"
+      ],
+      "delivery": {
+        "type": "git-path",
+        "path": "sources/gmail"
+      }
+    },
     {
       "id": "rss_feed",
       "pkg": "@mirro-community/source-rss-feed",
@@ -38,6 +179,7 @@
         "win32",
         "linux"
       ],
+      "origin": "community",
       "author": "Mirro Community",
       "license": "MIT",
       "tags": [
@@ -72,6 +214,7 @@
         "win32",
         "linux"
       ],
+      "origin": "community",
       "author": "Mirro Community",
       "license": "MIT",
       "tags": [
@@ -86,7 +229,214 @@
       }
     }
   ],
-  "subplugins": [],
+  "subplugins": [
+    {
+      "id": "claude",
+      "hostSource": "agent_session",
+      "providerId": "claude",
+      "pkg": "@mirro/agent-provider-claude",
+      "version": "0.1.0",
+      "title": "Claude Code",
+      "description": "增量采集 Claude Code 本地 JSONL 会话（~/.claude/projects/），支持工具调用摘要、错误输出与 ai-title。",
+      "badge": "C",
+      "accentColor": "#FF7E5F",
+      "category": "agent",
+      "uiMode": "schema",
+      "driver": "纯 TS 子插件 · 读取 ~/.claude/projects/**/*.jsonl",
+      "probePaths": [
+        "~/.claude/projects"
+      ],
+      "platforms": [
+        "darwin",
+        "win32",
+        "linux"
+      ],
+      "origin": "official",
+      "author": "Mirro Official",
+      "license": "MIT",
+      "tags": [
+        "claude",
+        "agent",
+        "jsonl"
+      ],
+      "delivery": {
+        "type": "git-path",
+        "path": "subplugins/agent_session/claude"
+      }
+    },
+    {
+      "id": "antigravity",
+      "hostSource": "agent_session",
+      "providerId": "antigravity",
+      "pkg": "@mirro/agent-provider-antigravity",
+      "version": "0.1.0",
+      "title": "Antigravity",
+      "description": "采集 Antigravity 与 Orca 会话 transcript.jsonl，自动关联 SQLite 工作区与标题，内置独立双目录配置 UI。",
+      "badge": "A",
+      "accentColor": "#34C759",
+      "category": "agent",
+      "uiMode": "custom",
+      "driver": "嵌套 UI 子插件 · node:sqlite / sqlite3 只读双引擎",
+      "probePaths": [
+        "~/.gemini/antigravity",
+        "~/Library/Application Support/orca/agy-sessions"
+      ],
+      "platforms": [
+        "darwin",
+        "win32",
+        "linux"
+      ],
+      "origin": "official",
+      "author": "Mirro Official",
+      "license": "MIT",
+      "tags": [
+        "antigravity",
+        "orca",
+        "agent"
+      ],
+      "delivery": {
+        "type": "git-path",
+        "path": "subplugins/agent_session/antigravity"
+      }
+    },
+    {
+      "id": "codex",
+      "hostSource": "agent_session",
+      "providerId": "codex",
+      "pkg": "@mirro/agent-provider-codex",
+      "version": "0.1.0",
+      "title": "Codex CLI",
+      "description": "增量采集 OpenAI Codex CLI 本地 JSONL 会话（~/.codex/sessions/），过滤 developer/system 指令。",
+      "badge": "X",
+      "accentColor": "#007AFF",
+      "category": "agent",
+      "uiMode": "schema",
+      "driver": "纯 TS 子插件 · 读取 ~/.codex/sessions/**/*.jsonl",
+      "probePaths": [
+        "~/.codex/sessions"
+      ],
+      "platforms": [
+        "darwin",
+        "win32",
+        "linux"
+      ],
+      "origin": "official",
+      "author": "Mirro Official",
+      "license": "MIT",
+      "tags": [
+        "codex",
+        "openai",
+        "agent"
+      ],
+      "delivery": {
+        "type": "git-path",
+        "path": "subplugins/agent_session/codex"
+      }
+    },
+    {
+      "id": "gemini",
+      "hostSource": "agent_session",
+      "providerId": "gemini",
+      "pkg": "@mirro/agent-provider-gemini",
+      "version": "0.1.0",
+      "title": "Gemini CLI",
+      "description": "增量采集 Gemini CLI 本地 JSON 会话（~/.gemini/tmp/<proj>/chats/session-*.json）。",
+      "badge": "G",
+      "accentColor": "#00A3A3",
+      "category": "agent",
+      "uiMode": "schema",
+      "driver": "纯 TS 子插件 · 读取 ~/.gemini/tmp/<proj>/chats/session-*.json",
+      "probePaths": [
+        "~/.gemini/tmp"
+      ],
+      "platforms": [
+        "darwin",
+        "win32",
+        "linux"
+      ],
+      "origin": "official",
+      "author": "Mirro Official",
+      "license": "MIT",
+      "tags": [
+        "gemini",
+        "agent"
+      ],
+      "delivery": {
+        "type": "git-path",
+        "path": "subplugins/agent_session/gemini"
+      }
+    },
+    {
+      "id": "cursor",
+      "hostSource": "agent_session",
+      "providerId": "cursor",
+      "pkg": "@mirro/agent-provider-cursor",
+      "version": "0.1.0",
+      "title": "Cursor",
+      "description": "只读解析 Cursor Composer / Chat 本地 SQLite 工作区存储，提供多 Workspace 勾选独立配置 UI。",
+      "badge": "CR",
+      "accentColor": "#30B0C7",
+      "category": "agent",
+      "uiMode": "custom",
+      "driver": "嵌套 UI 子插件 · 只读 state.vscdb（Workspace 可筛选）",
+      "probePaths": [
+        "~/Library/Application Support/Cursor/User/workspaceStorage",
+        "~/.config/Cursor/User/workspaceStorage",
+        "%APPDATA%/Cursor/User/workspaceStorage"
+      ],
+      "platforms": [
+        "darwin",
+        "win32",
+        "linux"
+      ],
+      "origin": "official",
+      "author": "Mirro Official",
+      "license": "MIT",
+      "tags": [
+        "cursor",
+        "agent",
+        "sqlite"
+      ],
+      "delivery": {
+        "type": "git-path",
+        "path": "subplugins/agent_session/cursor"
+      }
+    },
+    {
+      "id": "opencode",
+      "hostSource": "agent_session",
+      "providerId": "opencode",
+      "pkg": "@mirro/agent-provider-opencode",
+      "version": "0.1.0",
+      "title": "OpenCode",
+      "description": "增量采集 OpenCode 本地结构化会话（~/.local/share/opencode/storage），合并 text parts 与工具调用摘要。",
+      "badge": "O",
+      "accentColor": "#5856D6",
+      "category": "agent",
+      "uiMode": "schema",
+      "driver": "纯 TS 子插件 · 读取 opencode/storage/{session,message,part}",
+      "probePaths": [
+        "$XDG_DATA_HOME/opencode/storage",
+        "~/.local/share/opencode/storage"
+      ],
+      "platforms": [
+        "darwin",
+        "win32",
+        "linux"
+      ],
+      "origin": "official",
+      "author": "Mirro Official",
+      "license": "MIT",
+      "tags": [
+        "opencode",
+        "agent"
+      ],
+      "delivery": {
+        "type": "git-path",
+        "path": "subplugins/agent_session/opencode"
+      }
+    }
+  ],
   "declarative": [
     {
       "id": "continue_dev",
@@ -115,6 +465,121 @@
   ],
   "tasks": [
     {
+      "id": "triage",
+      "pkg": "@mirro/task-triage",
+      "version": "1.2.0",
+      "name": "信号提取与待办整理",
+      "icon": "📥",
+      "description": "读取多源增量消息并产出 L0 静默记录、L1 个人待办、知识提案与 L2 待判断事项。",
+      "category": "核心官方",
+      "dest": "triage",
+      "effort": "medium",
+      "scheduleMode": "event",
+      "tools": [
+        "search_events",
+        "read_card_index",
+        "propose_todo"
+      ],
+      "origin": "official",
+      "author": "Mirro Official",
+      "tags": [
+        "core",
+        "triage",
+        "todo"
+      ],
+      "delivery": {
+        "type": "file",
+        "path": "tasks/triage.md",
+        "sha256": "e0a9680352c185d0fdc35805238741d00ce5a25c938d671a6e59f0af4f8bfaf2"
+      }
+    },
+    {
+      "id": "daily",
+      "pkg": "@mirro/task-daily",
+      "version": "1.1.2",
+      "name": "每日工作复盘",
+      "icon": "🌙",
+      "description": "汇总当日多源事件与待办动态，保存结构化每日总结到 journals/YYYY-MM-DD.md。",
+      "category": "核心官方",
+      "dest": "daily",
+      "effort": "high",
+      "scheduleMode": "timed",
+      "tools": [
+        "search_events",
+        "read_card_index",
+        "read_pull_stats",
+        "draft_daily_review"
+      ],
+      "origin": "official",
+      "author": "Mirro Official",
+      "tags": [
+        "core",
+        "daily",
+        "summary"
+      ],
+      "delivery": {
+        "type": "file",
+        "path": "tasks/daily.md",
+        "sha256": "4b6a58a25b118ad6dda0ab4287db99ac35067a295c42b2368aea9f923ac7d59a"
+      }
+    },
+    {
+      "id": "reflect",
+      "pkg": "@mirro/task-reflect",
+      "version": "1.0.4",
+      "name": "知识自进化体检",
+      "icon": "🧠",
+      "description": "巡检生效知识卡片、超期旧卡与已完成待办，提交修订合并或归档提案。",
+      "category": "核心官方",
+      "dest": "triage",
+      "effort": "high",
+      "scheduleMode": "manual",
+      "tools": [
+        "read_card_index",
+        "propose_todo"
+      ],
+      "origin": "official",
+      "author": "Mirro Official",
+      "tags": [
+        "core",
+        "reflect",
+        "vault"
+      ],
+      "delivery": {
+        "type": "file",
+        "path": "tasks/reflect.md",
+        "sha256": "7575ec79e7215c662f24fd88525356d2d3b551dc25911429ef806824da1a3e31"
+      }
+    },
+    {
+      "id": "self-evolve",
+      "pkg": "@mirro/task-self-evolve",
+      "version": "1.0.0",
+      "name": "提示词自我诊断",
+      "icon": "🧬",
+      "description": "复盘近期被驳回提案与从静默审计捞回的样本，诊断现有任务规则盲区并提交优化建议。",
+      "category": "核心官方",
+      "dest": "triage",
+      "effort": "high",
+      "scheduleMode": "manual",
+      "tools": [
+        "read_card_index",
+        "propose_todo"
+      ],
+      "origin": "official",
+      "author": "Mirro Official",
+      "tags": [
+        "core",
+        "self-evolve",
+        "prompt"
+      ],
+      "delivery": {
+        "type": "file",
+        "path": "tasks/self-evolve.md",
+        "sha256": "b5f35daf404f1e02480130cc30b43070103ae559a0e9535ababc812d15ff5212"
+      }
+    },
+    {
       "id": "weekly-okr",
       "pkg": "@mirro/task-weekly-okr",
       "version": "0.9.0",
@@ -131,6 +596,7 @@
         "read_pull_stats",
         "draft_daily_review"
       ],
+      "origin": "official",
       "author": "Mirro Official",
       "tags": [
         "weekly",
@@ -159,6 +625,7 @@
         "read_card_index",
         "propose_todo"
       ],
+      "origin": "official",
       "author": "Mirro Official",
       "tags": [
         "meeting",
@@ -191,6 +658,7 @@
         "agent_session",
         "dingtalk"
       ],
+      "origin": "community",
       "author": "Mirro Community",
       "tags": [
         "postmortem",
@@ -222,6 +690,7 @@
       "recommendedSources": [
         "rss_feed"
       ],
+      "origin": "community",
       "author": "Mirro Community",
       "tags": [
         "rss",
@@ -252,8 +721,10 @@
       ],
       "recommendedSources": [
         "agent_session",
-        "dingtalk"
+        "dingtalk",
+        "gmail"
       ],
+      "origin": "community",
       "author": "Mirro Community",
       "tags": [
         "code-review",

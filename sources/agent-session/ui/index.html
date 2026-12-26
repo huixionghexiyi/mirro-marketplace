@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>本地 Agent 会话 · Hub 容器</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px;
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+    background: var(--bg, #f6f6f7); color: var(--ink, #1d1d1f);
+  }
+  .stack { display: flex; flex-direction: column; gap: 14px; max-width: 880px; margin: 0 auto; }
+  .card { background: var(--card, #ffffff); border: 1px solid var(--line-light, #e5e5ea); border-radius: 13px; overflow: hidden; }
+  .card-hd { padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line-light, #e5e5ea); flex-wrap: wrap; }
+  .card-bd { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .between { justify-content: space-between; }
+  .tabs { display: flex; gap: 18px; padding: 0 16px; border-bottom: 1px solid var(--line-light, #e5e5ea); overflow-x: auto; white-space: nowrap; }
+  .tab { border: none; background: transparent; padding: 10px 0 9px; font-size: 12.5px; color: var(--ink-sec, #6e6e73); cursor: pointer; border-bottom: 2px solid transparent; border-radius: 0; }
+  .tab.on { color: var(--ink, #1d1d1f); font-weight: 600; border-bottom-color: var(--accent, #007aff); }
+  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: var(--sidebar, #f2f2f7); border: 1px solid var(--line-light, #e5e5ea); font-size: 11px; color: var(--ink-sec, #6e6e73); }
+  .pill.ok { border-color: rgba(52,199,89,.45); color: var(--ok-ink, #248a3d); }
+  .pill.err { border-color: rgba(255,59,48,.45); color: var(--err-ink, #d70015); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: #8e8e93; }
+  .dot.ok { background: #34c759; } .dot.warn { background: #ff9f0a; } .dot.err { background: #ff3b30; }
+  .badge { width: 30px; height: 30px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 11.5px; color: #fff; flex-shrink: 0; }
+  .list { border: 1px solid var(--line-light, #e5e5ea); border-radius: 10px; overflow: hidden; }
+  .prov { border-top: 1px solid var(--line-light, #e5e5ea); }
+  .prov:first-child { border-top: none; }
+  .prov-main { padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .prov-meta { min-width: 0; flex: 1; }
+  .prov-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .prov-sub { font-size: 11.5px; color: var(--ink-sec, #6e6e73); margin-top: 2px; word-break: break-all; }
+  .prov-extra { padding: 12px; background: var(--surface, #f8f8fa); border-top: 1px solid var(--line-light, #e5e5ea); display: flex; flex-direction: column; gap: 10px; }
+  .sub-frame { width: 100%; height: 270px; border: 1px solid var(--line-light, #e5e5ea); border-radius: 9px; background: var(--card, #fff); }
+  .tag { padding: 1px 6px; border-radius: 5px; font-size: 10.5px; background: var(--sidebar, #f2f2f7); border: 1px solid var(--line-light, #e5e5ea); color: var(--ink-sec, #6e6e73); }
+  .meta { font-size: 11.5px; color: var(--ink-sec, #6e6e73); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+  input, select, textarea {
+    padding: 6px 10px; border-radius: 8px;
+    border: 1px solid var(--line-light, #e5e5ea); background: var(--sidebar, #f2f2f7);
+    color: var(--ink, #1d1d1f); font-size: 12px; outline: none;
+  }
+  input[type="text"], input[type="number"], input[type="password"], select { max-width: 100%; }
+  textarea { width: 100%; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent, #007aff); }
+  button {
+    padding: 6px 11px; border-radius: 8px; border: 1px solid var(--line-light, #e5e5ea);
+    background: var(--sidebar, #f2f2f7); color: var(--ink, #1d1d1f); font-size: 12px; cursor: pointer;
+  }
+  button.primary { background: var(--accent, #007aff); border-color: var(--accent, #007aff); color: #fff; font-weight: 500; }
+  button.danger { color: var(--err-ink, #ff3b30); }
+  button.ghost { background: transparent; border-color: transparent; color: var(--ink-sec, #6e6e73); padding: 4px 8px; }
+  button.ghost:hover { color: var(--ink, #1d1d1f); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .switch { position: relative; width: 34px; height: 20px; border-radius: 999px; background: var(--line-light, #d1d1d6); border: none; padding: 0; flex-shrink: 0; }
+  .switch.on { background: var(--accent, #007aff); }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .switch.on::after { transform: translateX(14px); }
+  .seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--sidebar, #f2f2f7); border: 1px solid var(--line-light, #e5e5ea); gap: 2px; }
+  .seg button { border: none; background: transparent; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; color: var(--ink-sec, #6e6e73); }
+  .seg button.on { background: var(--card, #fff); color: var(--ink, #1d1d1f); font-weight: 500; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .banner { padding: 10px 14px; border-radius: 11px; border: 1px solid var(--accent, #007aff); background: var(--card, #fff); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+  .mcard { border: 1px solid var(--line-light, #e5e5ea); border-radius: 11px; padding: 12px; background: var(--card, #fff); display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+  .check { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; cursor: pointer; }
+  .err { font-size: 12px; color: var(--err-ink, #ff3b30); word-break: break-all; }
+  .ok { font-size: 12px; color: var(--ok-ink, #248a3d); }
+  .empty { padding: 26px 16px; text-align: center; color: var(--ink-sec, #6e6e73); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.38); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 100; }
+  .modal { width: 100%; max-width: 780px; max-height: 90vh; background: var(--card, #fff); border: 1px solid var(--line-light, #e5e5ea); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; }
+  .modal-bd { padding: 14px 16px; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 640px) { .modal-bd { grid-template-columns: 1fr; } }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+  .prev-item { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-light, #e5e5ea); background: var(--surface, #f8f8fa); font-size: 11.5px; }
+  .prev-item.bad { border-color: rgba(255,59,48,.5); }
+</style>
+</head>
+<body>
+<div class="stack" id="root">加载中…</div>
+<script src="/mirro/plugin-ui-sdk.js"></script>
+<script>
+(() => {
+  const bridge = window.MirroPluginUI.createClient();
+  const READONLY_SUB_RPCS = new Set(['listWorkspaces', 'getInfo']);
+  const THEME_KEYS = ['--bg','--card','--card-hover','--sidebar','--surface','--line','--line-light','--ink','--ink-sec','--ink-ter','--accent','--accent-ink','--ok-ink','--warn-ink','--err-ink','--purple-ink','--hover-tint','--pill-bg'];
+
+  const DEFAULT_SAMPLE = [
+    JSON.stringify({ ts: '2026-12-23T14:02:11Z', meta: { project: 'mirro', sessionId: 's-1' }, msg: { role: 'user', text: '检查配置里的 key sk-proj-9a8b7c6d5e4f3a2b1c2d 是否脱敏' } }),
+    JSON.stringify({ ts: '2026-12-23T14:02:19Z', meta: { project: 'mirro', sessionId: 's-1' }, msg: { role: 'assistant', text: '已拦截 Bearer eyJhbGciOiJIUzI1NiJ9.demo_token_1234。' } }),
+  ].join('\n');
+
+  const state = {
+    tab: 'installed', // 'installed' | 'market' | 'pipeline'
+    status: null,
+    market: [],
+    marketQuery: '',
+    marketFilter: 'all',
+    localSpec: '',
+    busy: false,
+    err: '',
+    msg: '',
+    openProv: null,
+    builder: null, // { id, title, badge, format, root_dir, file_pattern, messages_path, role_path, content_path, time_path, project_path, session_id_path, sampleText, preview }
+  };
+
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmtTime = s => s ? String(s).slice(5, 16).replace('T', ' ') : '尚未采集';
+
+  function collectThemeVars() {
+    const cs = getComputedStyle(document.documentElement);
+    const out = {};
+    for (const k of THEME_KEYS) {
+      const v = cs.getPropertyValue(k).trim();
+      if (v) out[k] = v;
+    }
+    return out;
+  }
+
+  function pushThemeToSubFrames() {
+    const vars = collectThemeVars();
+    document.querySelectorAll('iframe.sub-frame').forEach(f => {
+      try { f.contentWindow?.postMessage({ kind: 'mirro:theme', vars }, '*'); } catch (_) {}
+    });
+  }
+
+  // Proxy nested sub-plugin iframe postMessage calls through the Hub.
+  window.addEventListener('message', async ev => {
+    const data = ev.data;
+    if (!data || typeof data !== 'object') return;
+    const frames = [...document.querySelectorAll('iframe.sub-frame')];
+    const frame = frames.find(f => f.contentWindow === ev.source);
+    if (!frame) return;
+    const providerId = frame.dataset.providerId || '';
+    if (!providerId) return;
+
+    if (data.kind === 'mirro:ready') {
+      try { frame.contentWindow?.postMessage({ kind: 'mirro:theme', vars: collectThemeVars() }, '*'); } catch (_) {}
+      return;
+    }
+    if (data.kind !== 'mirro:request') return;
+    const id = typeof data.id === 'number' ? data.id : 0;
+    const op = typeof data.op === 'string' ? data.op : '';
+    const payload = (data.payload && typeof data.payload === 'object') ? data.payload : {};
+    if (op === 'toast') {
+      if (payload.message) bridge.toast(String(payload.message));
+      return;
+    }
+    const reply = (ok, body) => {
+      if (id <= 0) return;
+      try {
+        frame.contentWindow?.postMessage(
+          ok ? { kind: 'mirro:response', id, ok: true, result: body } : { kind: 'mirro:response', id, ok: false, error: String(body) },
+          '*',
+        );
+      } catch (_) {}
+    };
+    try {
+      if (op === 'rpc') {
+        const method = String(payload.method || '');
+        const params = (payload.params && typeof payload.params === 'object') ? payload.params : {};
+        const rpcName = READONLY_SUB_RPCS.has(method) ? 'providerReadRpc' : 'providerWriteRpc';
+        const res = await bridge.call(rpcName, { providerId, method, params });
+        if (!READONLY_SUB_RPCS.has(method)) await load(true);
+        reply(true, res);
+      } else if (op === 'config.get') {
+        const p = (state.status?.extra?.providers || []).find(x => x.id === providerId);
+        reply(true, { plugin_config: p?.providerConfig || {} });
+      } else if (op === 'config.set') {
+        const res = await bridge.call('saveProviderConfig', { providerId, config: payload.plugin_config || payload });
+        state.status = res;
+        reply(true, res);
+      } else {
+        reply(false, `Unsupported nested bridge op: ${op}`);
+      }
+    } catch (e) {
+      reply(false, e?.message || String(e));
+    }
+  });
+
+  new MutationObserver(pushThemeToSubFrames).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-theme'] });
+
+  async function load(force = false) {
+    try {
+      state.err = '';
+      state.status = await bridge.getStatus(force);
+    } catch (e) {
+      state.err = e.message || String(e);
+    }
+    render();
+  }
+
+  async function loadMarket(remote = false) {
+    try {
+      const res = await bridge.marketSearch({
+        kind: 'source-subplugin',
+        hostSource: 'agent_session',
+        query: state.marketQuery,
+        remote,
+      });
+      state.market = Array.isArray(res?.items) ? res.items : [];
+    } catch (e) {
+      state.err = e.message || String(e);
+    }
+    render();
+  }
+
+  async function saveCfg(patch, toastText) {
+    state.busy = true; state.err = ''; render();
+    try {
+      state.status = await bridge.call('saveConfig', patch);
+      if (toastText) bridge.toast(toastText);
+    } catch (e) { state.err = e.message || String(e); }
+    state.busy = false; render();
+  }
+
+  async function saveMaint(nextMaint, toastText) {
+    state.busy = true; state.err = ''; render();
+    try {
+      await bridge.call('saveMaintenance', { settings: nextMaint });
+      if (state.status?.extra?.maintenance) state.status.extra.maintenance.settings = nextMaint;
+      if (toastText) bridge.toast(toastText);
+    } catch (e) { state.err = e.message || String(e); }
+    state.busy = false; render();
+  }
+
+  async function installSub(specs, label) {
+    state.busy = true; state.err = ''; render();
+    bridge.toast(`正在安装 ${label}…`);
+    try {
+      await bridge.marketInstall(Array.isArray(specs) ? { specs } : { spec: specs });
+      bridge.toast(`已安装 ${label}`);
+      await Promise.all([load(true), loadMarket(false)]);
+      state.tab = 'installed';
+    } catch (e) { state.err = e.message || String(e); }
+    state.busy = false; render();
+  }
+
+  async function uninstallSub(p) {
+    state.busy = true; state.err = ''; render();
+    try {
+      if (p.origin === 'declarative') {
+        state.status = await bridge.call('deleteDeclarativeProvider', { providerId: p.id });
+        bridge.toast(`已移除声明式适配器「${p.title}」`);
+      } else if (p.pkg) {
+        await bridge.marketUninstall(p.pkg);
+        bridge.toast(`已卸载「${p.title}」（历史事件已保留）`);
+        await Promise.all([load(true), loadMarket(false)]);
+      }
+      if (state.openProv === p.id) state.openProv = null;
+    } catch (e) { state.err = e.message || String(e); }
+    state.busy = false; render();
+  }
+
+  async function refreshBuilderPreview() {
+    if (!state.builder) return;
+    try {
+      const b = state.builder;
+      const spec = {
+        id: b.id, title: b.title, badge: b.badge, format: b.format,
+        root_dir: b.root_dir || '~', file_pattern: b.file_pattern || undefined,
+        messages_path: b.messages_path || undefined, role_path: b.role_path,
+        content_path: b.content_path, time_path: b.time_path || undefined,
+        project_path: b.project_path || undefined, session_id_path: b.session_id_path || undefined,
+      };
+      b.preview = await bridge.call('previewDeclarativeProvider', { spec, sampleText: b.sampleText });
+    } catch (e) {
+      state.builder.preview = { items: [], error: e.message || String(e) };
+    }
+    renderBuilderPreviewOnly();
+  }
+
+  function renderBuilderPreviewOnly() {
+    const box = document.getElementById('decl-preview-box');
+    if (!box || !state.builder) return;
+    const prev = state.builder.preview;
+    if (!prev) { box.innerHTML = '<div class="meta">点击「刷新预览」查看字段解析与脱敏效果</div>'; return; }
+    if (prev.error) { box.innerHTML = `<div class="err">${esc(prev.error)}</div>`; return; }
+    const items = prev.items || [];
+    if (items.length === 0) { box.innerHTML = '<div class="meta">未解析出示例记录（检查格式与 JSON 字段路径）</div>'; return; }
+    box.innerHTML = `
+      <div class="row between"><span class="meta">命中 ${items.filter(x => x.ok).length}/${items.length} 条</span>${prev.totalRedacted ? `<span class="pill ok">已脱敏 ${prev.totalRedacted} 处</span>` : ''}</div>
+      ${items.map(it => `
+        <div class="prev-item ${it.ok ? '' : 'bad'}">
+          <div class="row between"><span><strong>${esc(it.project)}</strong> · <span class="mono">${esc(it.role)}</span></span>${it.redacted ? `<span class="pill ok">脱敏 ${it.redacted}</span>` : ''}</div>
+          <div style="margin-top:4px;word-break:break-all">${esc(it.content_text)}</div>
+        </div>
+      `).join('')}
+    `;
+  }
+
+  function renderSchemaPane(p) {
+    const fields = Array.isArray(p.configSchema) ? p.configSchema : [];
+    const vals = p.providerConfig || {};
+    const actions = Array.isArray(p.actions) ? p.actions : [];
+    return `
+      <div class="prov-extra" data-schema-wrap="${esc(p.id)}">
+        ${fields.map(f => {
+          const val = vals[f.key] !== undefined ? vals[f.key] : (f.default !== undefined ? f.default : (f.type === 'boolean' ? false : ''));
+          if (f.type === 'boolean') {
+            return `<div class="row between"><span>${esc(f.label)}</span><input type="checkbox" data-sf="${esc(f.key)}" ${val ? 'checked' : ''} /></div>`;
+          }
+          if (f.type === 'textarea') {
+            const strVal = Array.isArray(val) ? val.join('\n') : String(val ?? '');
+            return `<div class="field"><span>${esc(f.label)}</span><textarea rows="2" data-sf="${esc(f.key)}" placeholder="${esc(f.placeholder || '')}">${esc(strVal)}</textarea></div>`;
+          }
+          if (f.type === 'select') {
+            const opts = f.options || [];
+            return `<div class="field"><span>${esc(f.label)}</span><select data-sf="${esc(f.key)}">${opts.map(o => {
+              const v = typeof o === 'string' ? o : o.value;
+              const l = typeof o === 'string' ? o : o.label;
+              return `<option value="${esc(v)}" ${String(val) === String(v) ? 'selected' : ''}>${esc(l)}</option>`;
+            }).join('')}</select></div>`;
+          }
+          return `<div class="field"><span>${esc(f.label)}</span><input type="${f.type === 'secret' ? 'password' : f.type === 'number' ? 'number' : 'text'}" data-sf="${esc(f.key)}" value="${esc(f.type === 'secret' ? '' : val)}" placeholder="${esc(f.placeholder || '')}" /></div>`;
+        }).join('')}
+        <div class="row between">
+          <div class="row">
+            <button data-act-reset="${esc(p.id)}" ${state.busy ? 'disabled' : ''}>重置游标</button>
+            ${actions.map(a => `<button data-act-prov="${esc(p.id)}" data-act-id="${esc(a.id)}" ${state.busy ? 'disabled' : ''}>${esc(a.label)}</button>`).join('')}
+          </div>
+          <button class="primary" data-save-prov="${esc(p.id)}" ${state.busy ? 'disabled' : ''}>保存配置</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderInstalledTab(providers) {
+    const detectedUninstalled = state.market.filter(m => m.localDetected && !m.installed);
+    return `
+      ${detectedUninstalled.length > 0 ? `
+        <div class="banner">
+          <div style="min-width:0">
+            <div><strong>本机探测到 ${detectedUninstalled.length} 个未安装的 Agent 会话</strong></div>
+            <div class="meta">${detectedUninstalled.map(m => esc(m.title)).join(' · ')}（基于 Manifest probePaths 零代码探测）</div>
+          </div>
+          <div class="row">
+            <button id="btn-install-batch" class="primary" ${state.busy ? 'disabled' : ''}>一键全部安装</button>
+            <button id="btn-go-market">去子插件市场 →</button>
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="card">
+        <div class="card-bd">
+          ${providers.length === 0 ? `
+            <div class="empty">
+              <div style="font-size:24px">🧩</div>
+              <strong>零内置采集器 · 按需挂载 Agent 子插件</strong>
+              <div class="meta">Thin Hub 容器只托管安全脱敏、防自引用与游标管线，请在「子插件市场」安装官方/社区子插件或新建声明式 JSONL 适配器。</div>
+              <div class="row" style="margin-top:4px">
+                <button id="btn-empty-market" class="primary">打开子插件市场</button>
+                <button id="btn-empty-decl">免代码新建适配器</button>
+              </div>
+            </div>
+          ` : `
+            <div class="list">
+              ${providers.map(p => {
+                const isOpen = state.openProv === p.id;
+                const modeLbl = p.origin === 'declarative' ? '声明式' : p.ui?.mode === 'custom' ? '独立 UI' : 'Schema';
+                const originLbl = p.origin === 'declarative' ? '本地规则' : p.origin === 'official' ? '官方' : '社区';
+                return `
+                  <div class="prov">
+                    <div class="prov-main">
+                      <span class="badge" style="background:${esc(p.accentColor || '#AF52DE')}">${esc(p.badge || p.id[0].toUpperCase())}</span>
+                      <div class="prov-meta">
+                        <div class="prov-title">
+                          <strong>${esc(p.title)}</strong>
+                          <span class="tag">${originLbl}</span>
+                          <span class="tag">${modeLbl}</span>
+                          <span class="pill ${p.detected ? 'ok' : ''}"><span class="dot ${p.detected ? 'ok' : ''}"></span>${p.detected ? `${p.session_files} 会话` : '未检测到'}</span>
+                          ${p.lastError ? `<span class="pill err" title="${esc(p.lastError)}">异常已隔离</span>` : ''}
+                        </div>
+                        <div class="prov-sub mono">${esc(p.pkg || p.id)} · v${esc(p.version || '0.1.0')}</div>
+                      </div>
+                      <div class="row">
+                        <button data-pull-prov="${esc(p.id)}" ${state.busy || !p.enabled ? 'disabled' : ''}>↓ 采集</button>
+                        <button class="ghost" data-cfg-prov="${esc(p.id)}">${isOpen ? '收起' : '配置'}</button>
+                        <button class="switch ${p.enabled ? 'on' : ''}" data-toggle-prov="${esc(p.id)}" aria-label="切换 ${esc(p.title)}"></button>
+                        <button class="ghost danger" data-uninstall-prov="${esc(p.id)}" ${state.busy ? 'disabled' : ''} title="卸载子插件">卸载</button>
+                      </div>
+                    </div>
+                    ${isOpen ? (
+                      p.ui?.mode === 'custom'
+                        ? `<div class="prov-extra">
+                            <iframe class="sub-frame" data-provider-id="${esc(p.id)}" src="${esc(p.ui.url)}" sandbox="allow-scripts allow-forms allow-same-origin" title="${esc(p.title)} 配置"></iframe>
+                            <div class="row between"><span class="meta mono">${esc(p.ui.url)}</span><button data-act-reset="${esc(p.id)}" ${state.busy ? 'disabled' : ''}>重置游标</button></div>
+                          </div>`
+                        : p.origin === 'declarative'
+                          ? `<div class="prov-extra">
+                              <div class="meta">目录：<span class="mono">${esc(p.declarativeSpec?.root_dir || '')}</span> · 格式：<span class="mono">${esc((p.declarativeSpec?.format || 'jsonl').toUpperCase())}</span></div>
+                              <div class="meta">映射：<span class="mono">role=${esc(p.declarativeSpec?.role_path)} · content=${esc(p.declarativeSpec?.content_path)}</span></div>
+                              <div class="row between">
+                                <button data-act-reset="${esc(p.id)}" ${state.busy ? 'disabled' : ''}>重置游标</button>
+                                <button class="primary" data-edit-decl="${esc(p.id)}">编辑规则</button>
+                              </div>
+                            </div>`
+                          : renderSchemaPane(p)
+                    ) : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderMarketTab() {
+    const q = state.marketQuery.trim().toLowerCase();
+    const list = state.market.filter(m => {
+      if (state.marketFilter === 'detected' && !m.localDetected) return false;
+      if (state.marketFilter === 'official' && m.origin !== 'official') return false;
+      if (state.marketFilter === 'community' && m.origin !== 'community') return false;
+      if (q) {
+        const hay = `${m.id} ${m.pkg} ${m.title} ${m.description}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    return `
+      <div class="card">
+        <div class="card-bd">
+          <div class="row">
+            <input id="mkt-search" type="text" value="${esc(state.marketQuery)}" placeholder="搜索 Agent 子插件（claude / cursor / opencode / codex…）" style="flex:1;min-width:180px" />
+            <button id="btn-mkt-remote" ${state.busy ? 'disabled' : ''}>联网搜 npm</button>
+            <button id="btn-open-decl" class="primary">✦ 免代码新建适配器</button>
+          </div>
+          <div class="row">
+            ${[['all','全部'],['detected','本机已探测'],['official','官方'],['community','社区']].map(([k,l]) => `
+              <button data-mf="${k}" class="${state.marketFilter === k ? 'primary' : ''}" style="padding:4px 10px;border-radius:999px;font-size:11.5px">${l}</button>
+            `).join('')}
+          </div>
+          <div class="row" style="border-top:1px solid var(--line-light,#e5e5ea);padding-top:10px">
+            <input id="local-spec" type="text" value="${esc(state.localSpec)}" placeholder="file:/path/to/agent-provider-xxx 或 @scope/mirro-agent-provider-xxx" class="mono" style="flex:1;min-width:200px" />
+            <button id="btn-install-spec" ${state.busy ? 'disabled' : ''}>+ 安装</button>
+          </div>
+        </div>
+      </div>
+      <div class="grid">
+        ${list.map(m => `
+          <div class="mcard">
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <div class="row between">
+                <div class="row" style="min-width:0">
+                  <span class="badge" style="background:${esc(m.accentColor || '#AF52DE')}">${esc(m.badge)}</span>
+                  <div style="min-width:0">
+                    <div class="row"><strong>${esc(m.title)}</strong><span class="tag">${m.origin === 'official' ? '官方' : m.origin === 'local' ? '本地' : '社区'}</span><span class="tag">${m.uiMode === 'custom' ? '独立 UI' : 'Schema'}</span></div>
+                    <div class="meta mono">${esc(m.pkg)} · v${esc(m.version)}</div>
+                  </div>
+                </div>
+                ${m.localDetected ? '<span class="pill ok">本机已探测</span>' : ''}
+              </div>
+              <div class="meta">${esc(m.description)}</div>
+              ${m.probePaths?.length ? `<div class="meta mono" style="word-break:break-all">${esc(m.probePaths[0])}</div>` : ''}
+            </div>
+            <div class="row" style="justify-content:flex-end;border-top:1px solid var(--line-light,#e5e5ea);padding-top:8px">
+              ${m.installed ? `<button data-go-installed="${esc(m.id)}">✓ 已安装 · 去配置</button>` : `<button class="primary" data-install-mkt="${esc(m.installSpec)}" data-install-lbl="${esc(m.title)}" ${state.busy ? 'disabled' : ''}>安装子插件</button>`}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+      ${list.length === 0 ? `<div class="card"><div class="card-bd empty"><div class="meta">未找到匹配的二级子插件。</div></div></div>` : ''}
+    `;
+  }
+
+  function renderPipelineTab(cfg, maint) {
+    const ms = maint.settings || {};
+    const stats = maint.stats || {};
+    return `
+      <div class="card">
+        <div class="card-hd"><strong>共享安全管线（所有子插件强制经过）</strong></div>
+        <div class="card-bd">
+          <div class="meta">流水线：NormalizedTurn → 防自引用拦截 → 7 类密钥脱敏 → 深度裁剪 → 独立游标 & 降噪折叠</div>
+          <div class="row between">
+            <span>采集深度</span>
+            <div class="seg">
+              <button data-depth="dialogue_only" class="${cfg.depth === 'dialogue_only' ? 'on' : ''}">仅对话</button>
+              <button data-depth="with_tool_summary" class="${cfg.depth === 'with_tool_summary' ? 'on' : ''}">对话 + 工具摘要</button>
+              <button data-depth="with_error_excerpt" class="${cfg.depth === 'with_error_excerpt' ? 'on' : ''}">含错误详情</button>
+            </div>
+          </div>
+          <div class="row between">
+            <div><div>敏感信息脱敏</div><div class="meta">自动掩码 PEM 私钥、Bearer Token、sk-、ghp_、AKIA 与常见密码字段</div></div>
+            <button id="sw-redact" class="switch ${cfg.redact_secrets ? 'on' : ''}" aria-label="敏感信息脱敏"></button>
+          </div>
+          <div class="row between">
+            <div><div>包含子 Agent 会话</div><div class="meta">默认跳过嵌套 subagents / sidechain</div></div>
+            <button id="sw-sub" class="switch ${cfg.include_subagents ? 'on' : ''}" aria-label="包含子 Agent 会话"></button>
+          </div>
+          <div style="border-top:1px solid var(--line-light,#e5e5ea);padding-top:10px;display:flex;flex-direction:column;gap:6px">
+            <div class="row between"><span>排除目录（自动排除 ~/mirro-memory 与 ~/.mirro/dsh）</span><button id="btn-save-exc" ${state.busy ? 'disabled' : ''}>保存排除目录</button></div>
+            <textarea id="exc-input" rows="2" placeholder="~/Workspace/private-secrets">${esc((cfg.exclude_paths || []).join('\n'))}</textarea>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-hd">
+          <div class="row"><strong>过程日志折叠与存储瘦身</strong><span class="pill mono">已折叠 ${stats.total_noise || 0} 条</span></div>
+          <div class="row"><button id="btn-run-maint" ${state.busy ? 'disabled' : ''}>立即执行</button><button id="sw-maint" class="switch ${ms.enabled ? 'on' : ''}" aria-label="启用自动维护"></button></div>
+        </div>
+        <div class="card-bd">
+          <div class="row between">
+            <div class="row">
+              <label class="check"><input type="checkbox" id="chk-tool" ${ms.filter_tool_logs ? 'checked' : ''} />工具调用日志</label>
+              <label class="check"><input type="checkbox" id="chk-build" ${ms.filter_build_output ? 'checked' : ''} />超 20 行构建日志</label>
+              <label class="check"><input type="checkbox" id="chk-ack" ${ms.filter_short_acks ? 'checked' : ''} />短确认语</label>
+            </div>
+            <select id="sel-ret">
+              <option value="7" ${ms.retention_days === 7 ? 'selected' : ''}>7 天后清理</option>
+              <option value="14" ${ms.retention_days === 14 ? 'selected' : ''}>14 天后清理</option>
+              <option value="30" ${ms.retention_days === 30 ? 'selected' : ''}>30 天后清理</option>
+              <option value="0" ${ms.retention_days === 0 ? 'selected' : ''}>仅折叠不删</option>
+            </select>
+          </div>
+          ${state.msg ? `<div class="ok">${esc(state.msg)}</div>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderBuilderModal() {
+    const b = state.builder;
+    if (!b) return '';
+    return `
+      <div class="modal-bg">
+        <div class="modal">
+          <div class="card-hd">
+            <strong>免代码新建声明式 JSONL / JSON 适配器</strong>
+            <button class="ghost" id="btn-decl-close">关闭</button>
+          </div>
+          <div class="modal-bd">
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <div class="row" style="gap:8px">
+                <label class="field" style="flex:1"><span>显示名称</span><input data-bf="title" type="text" value="${esc(b.title)}" /></label>
+                <label class="field" style="flex:1"><span>Provider ID</span><input data-bf="id" type="text" class="mono" value="${esc(b.id)}" /></label>
+              </div>
+              <div class="row" style="gap:8px">
+                <label class="field" style="width:70px"><span>角标</span><input data-bf="badge" type="text" maxlength="2" class="mono" value="${esc(b.badge)}" /></label>
+                <label class="field" style="flex:1"><span>文件格式</span><select data-bf="format"><option value="jsonl" ${b.format === 'jsonl' ? 'selected' : ''}>JSONL</option><option value="json" ${b.format === 'json' ? 'selected' : ''}>JSON</option></select></label>
+              </div>
+              <label class="field"><span>会话根目录</span><input data-bf="root_dir" type="text" class="mono" value="${esc(b.root_dir)}" placeholder="~/.my-agent/sessions" /></label>
+              <div class="row" style="gap:8px">
+                <label class="field" style="flex:1"><span>文件匹配 (可选)</span><input data-bf="file_pattern" type="text" class="mono" value="${esc(b.file_pattern || '')}" placeholder="*.jsonl" /></label>
+                <label class="field" style="flex:1"><span>messages_path (JSON)</span><input data-bf="messages_path" type="text" class="mono" value="${esc(b.messages_path || '')}" placeholder="messages" /></label>
+              </div>
+              <div class="row" style="gap:8px">
+                <label class="field" style="flex:1"><span>role_path *</span><input data-bf="role_path" type="text" class="mono" value="${esc(b.role_path)}" /></label>
+                <label class="field" style="flex:1"><span>content_path *</span><input data-bf="content_path" type="text" class="mono" value="${esc(b.content_path)}" /></label>
+              </div>
+              <div class="row" style="gap:8px">
+                <label class="field" style="flex:1"><span>time_path</span><input data-bf="time_path" type="text" class="mono" value="${esc(b.time_path || '')}" /></label>
+                <label class="field" style="flex:1"><span>project_path</span><input data-bf="project_path" type="text" class="mono" value="${esc(b.project_path || '')}" /></label>
+              </div>
+              <label class="field"><span>session_id_path</span><input data-bf="session_id_path" type="text" class="mono" value="${esc(b.session_id_path || '')}" /></label>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <div class="row between"><span class="meta">示例数据（留空则读取目录最新文件）</span><button id="btn-decl-preview">刷新预览</button></div>
+              <textarea id="decl-sample" rows="6">${esc(b.sampleText)}</textarea>
+              <div id="decl-preview-box" style="display:flex;flex-direction:column;gap:6px"></div>
+            </div>
+          </div>
+          <div class="card-hd" style="border-top:1px solid var(--line-light,#e5e5ea);border-bottom:none;justify-content:flex-end">
+            <button id="btn-decl-cancel">取消</button>
+            <button id="btn-decl-save" class="primary" ${state.busy ? 'disabled' : ''}>保存并注册为子插件</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function render() {
+    const root = document.getElementById('root');
+    const st = state.status;
+    if (!st) {
+      root.innerHTML = `<div class="card"><div class="card-bd">${state.err ? `<div class="err">${esc(state.err)}</div>` : '正在加载 Agent Hub…'}</div></div>`;
+      return;
+    }
+    const extra = st.extra || {};
+    const cfg = extra.config || { depth: 'with_tool_summary', redact_secrets: true, include_subagents: false, exclude_paths: [], providers: {} };
+    const providers = Array.isArray(extra.providers) ? extra.providers : [];
+    const totalEvents = extra.total_events || 0;
+    const lastSync = extra.last_sync_at || null;
+    const maint = extra.maintenance || { settings: { enabled: true, retention_days: 30, filter_tool_logs: true, filter_build_output: true, filter_short_acks: true }, stats: { total_noise: 0 } };
+    const anyReady = providers.some(p => p.detected);
+
+    root.innerHTML = `
+      <div class="card">
+        <div class="card-hd">
+          <div class="row">
+            <strong>本地 Agent 会话 · Hub 容器</strong>
+            <span class="pill ${anyReady ? 'ok' : ''}"><span class="dot ${anyReady ? 'ok' : 'warn'}"></span>${providers.length === 0 ? '零内置' : anyReady ? '已就绪' : '未检测到会话'}</span>
+            <span class="meta mono">${providers.length} 子插件 · ${totalEvents} 条 · 上次 ${esc(fmtTime(lastSync))}</span>
+          </div>
+          <div class="row">
+            <button id="btn-pull-all" class="primary" ${state.busy || providers.length === 0 ? 'disabled' : ''}>↓ 全部采集</button>
+            <button id="btn-redetect" ${state.busy ? 'disabled' : ''}>重新检测</button>
+          </div>
+        </div>
+        <div class="tabs">
+          <button class="tab ${state.tab === 'installed' ? 'on' : ''}" data-tab="installed">已安装子插件 (${providers.length})</button>
+          <button class="tab ${state.tab === 'market' ? 'on' : ''}" data-tab="market">子插件市场 (${state.market.length})</button>
+          <button class="tab ${state.tab === 'pipeline' ? 'on' : ''}" data-tab="pipeline">共享管线与策略</button>
+        </div>
+      </div>
+
+      ${state.err ? `<div class="card"><div class="card-bd"><div class="err">${esc(state.err)}</div></div></div>` : ''}
+
+      ${state.tab === 'installed' ? renderInstalledTab(providers) : state.tab === 'market' ? renderMarketTab() : renderPipelineTab(cfg, maint)}
+      ${renderBuilderModal()}
+    `;
+
+    root.querySelectorAll('[data-tab]').forEach(btn => btn.addEventListener('click', () => {
+      state.tab = btn.dataset.tab;
+      if (state.tab === 'market' && state.market.length === 0) void loadMarket(false);
+      else render();
+    }));
+    root.querySelector('#btn-redetect')?.addEventListener('click', async () => {
+      state.busy = true; render();
+      try { state.status = await bridge.call('redetect'); await loadMarket(false); } catch (e) { state.err = e.message || String(e); }
+      state.busy = false; render();
+    });
+    root.querySelector('#btn-pull-all')?.addEventListener('click', async () => {
+      state.busy = true; state.err = ''; render();
+      try {
+        const rep = await bridge.pull({ first_window_days: 7 });
+        bridge.toast(`采集完成：新增 ${rep.inserted || 0} 条，跳过 ${rep.skipped || 0} 条${rep.errors?.length ? `（${rep.errors.length} 个源异常已隔离）` : ''}`);
+        await load(true);
+      } catch (e) { state.err = e.message || String(e); state.busy = false; render(); }
+      state.busy = false; render();
+    });
+    root.querySelector('#btn-install-batch')?.addEventListener('click', () => {
+      const batch = state.market.filter(m => m.localDetected && !m.installed);
+      void installSub(batch.map(m => m.installSpec), `${batch.length} 个本机已探测子插件`);
+    });
+    root.querySelector('#btn-go-market')?.addEventListener('click', () => { state.tab = 'market'; render(); });
+    root.querySelector('#btn-empty-market')?.addEventListener('click', () => { state.tab = 'market'; void loadMarket(false); });
+    const openNewDecl = () => {
+      state.builder = {
+        id: 'my_agent', title: 'My Agent', badge: 'MA', format: 'jsonl',
+        root_dir: '~/.my-agent/sessions', file_pattern: '*.jsonl', messages_path: '',
+        role_path: 'msg.role', content_path: 'msg.text', time_path: 'ts',
+        project_path: 'meta.project', session_id_path: 'meta.sessionId',
+        sampleText: DEFAULT_SAMPLE, preview: null,
+      };
+      render();
+      void refreshBuilderPreview();
+    };
+    root.querySelector('#btn-empty-decl')?.addEventListener('click', openNewDecl);
+    root.querySelector('#btn-open-decl')?.addEventListener('click', openNewDecl);
+
+    root.querySelectorAll('[data-pull-prov]').forEach(btn => btn.addEventListener('click', async () => {
+      const pid = btn.dataset.pullProv;
+      state.busy = true; state.err = ''; render();
+      try {
+        const rep = await bridge.call('pullProvider', { providerId: pid, days: 7 });
+        bridge.toast(`${pid} 采集完成：新增 ${rep.inserted || 0} 条，跳过 ${rep.skipped || 0} 条`);
+        await load(true);
+      } catch (e) { state.err = e.message || String(e); }
+      state.busy = false; render();
+    }));
+    root.querySelectorAll('[data-toggle-prov]').forEach(btn => btn.addEventListener('click', () => {
+      const pid = btn.dataset.toggleProv;
+      const curOn = (cfg.providers || {})[pid] !== false;
+      void saveCfg({ providers: { ...(cfg.providers || {}), [pid]: !curOn } }, `${pid} 已${!curOn ? '启用' : '停用'}`);
+    }));
+    root.querySelectorAll('[data-cfg-prov]').forEach(btn => btn.addEventListener('click', () => {
+      const pid = btn.dataset.cfgProv;
+      state.openProv = state.openProv === pid ? null : pid;
+      render();
+    }));
+    root.querySelectorAll('[data-uninstall-prov]').forEach(btn => btn.addEventListener('click', () => {
+      const p = providers.find(x => x.id === btn.dataset.uninstallProv);
+      if (p) void uninstallSub(p);
+    }));
+    root.querySelectorAll('[data-save-prov]').forEach(btn => btn.addEventListener('click', async () => {
+      const pid = btn.dataset.saveProv;
+      const wrap = root.querySelector(`[data-schema-wrap="${pid}"]`);
+      const p = providers.find(x => x.id === pid);
+      const schema = p?.configSchema || [];
+      const nextCfg = {};
+      const secrets = {};
+      for (const f of schema) {
+        const el = wrap?.querySelector(`[data-sf="${f.key}"]`);
+        if (!el) continue;
+        if (f.type === 'boolean') nextCfg[f.key] = el.checked;
+        else if (f.type === 'number') nextCfg[f.key] = Number(el.value);
+        else if (f.type === 'secret') { if (el.value.trim()) secrets[f.key] = el.value.trim(); }
+        else nextCfg[f.key] = el.value;
+      }
+      state.busy = true; render();
+      try {
+        state.status = await bridge.call('saveProviderConfig', { providerId: pid, config: nextCfg, secrets });
+        bridge.toast(`已保存 ${p?.title || pid} 配置`);
+      } catch (e) { state.err = e.message || String(e); }
+      state.busy = false; render();
+    }));
+    root.querySelectorAll('[data-act-reset]').forEach(btn => btn.addEventListener('click', async () => {
+      const pid = btn.dataset.actReset;
+      try {
+        const res = await bridge.call('invokeProviderAction', { providerId: pid, actionId: 'reset_cursor' });
+        bridge.toast(res?.message || `已重置 ${pid} 游标`);
+        await load(true);
+      } catch (e) { state.err = e.message || String(e); render(); }
+    }));
+    root.querySelectorAll('[data-act-prov]').forEach(btn => btn.addEventListener('click', async () => {
+      try {
+        const res = await bridge.call('invokeProviderAction', { providerId: btn.dataset.actProv, actionId: btn.dataset.actId });
+        bridge.toast(res?.message || '已执行操作');
+        if (res?.refreshStatus) await load(true);
+      } catch (e) { state.err = e.message || String(e); render(); }
+    }));
+    root.querySelectorAll('[data-edit-decl]').forEach(btn => btn.addEventListener('click', () => {
+      const p = providers.find(x => x.id === btn.dataset.editDecl);
+      if (!p?.declarativeSpec) return;
+      state.builder = { ...p.declarativeSpec, sampleText: DEFAULT_SAMPLE, preview: null };
+      render();
+      void refreshBuilderPreview();
+    }));
+
+    // Market events
+    const msInput = root.querySelector('#mkt-search');
+    msInput?.addEventListener('input', e => {
+      const pos = e.target.selectionStart;
+      state.marketQuery = e.target.value;
+      render();
+      const next = root.querySelector('#mkt-search');
+      if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch (_) {} }
+    });
+    root.querySelector('#btn-mkt-remote')?.addEventListener('click', () => void loadMarket(true));
+    root.querySelectorAll('[data-mf]').forEach(btn => btn.addEventListener('click', () => { state.marketFilter = btn.dataset.mf; render(); }));
+    root.querySelector('#local-spec')?.addEventListener('input', e => { state.localSpec = e.target.value; });
+    root.querySelector('#btn-install-spec')?.addEventListener('click', () => {
+      const spec = state.localSpec.trim();
+      if (!spec) return;
+      state.localSpec = '';
+      void installSub(spec, spec);
+    });
+    root.querySelectorAll('[data-install-mkt]').forEach(btn => btn.addEventListener('click', () => {
+      void installSub(btn.dataset.installMkt, btn.dataset.installLbl || btn.dataset.installMkt);
+    }));
+    root.querySelectorAll('[data-go-installed]').forEach(btn => btn.addEventListener('click', () => {
+      state.tab = 'installed';
+      state.openProv = btn.dataset.goInstalled;
+      render();
+    }));
+
+    // Pipeline events
+    root.querySelectorAll('[data-depth]').forEach(btn => btn.addEventListener('click', () => void saveCfg({ depth: btn.dataset.depth }, '已更新采集深度')));
+    root.querySelector('#sw-redact')?.addEventListener('click', () => void saveCfg({ redact_secrets: !cfg.redact_secrets }, '已更新脱敏策略'));
+    root.querySelector('#sw-sub')?.addEventListener('click', () => void saveCfg({ include_subagents: !cfg.include_subagents }, '已更新子会话策略'));
+    root.querySelector('#btn-save-exc')?.addEventListener('click', () => {
+      const lines = (root.querySelector('#exc-input')?.value || '').split('\n').map(s => s.trim()).filter(Boolean);
+      void saveCfg({ exclude_paths: lines }, '已保存排除目录');
+    });
+    const msObj = maint.settings || {};
+    root.querySelector('#sw-maint')?.addEventListener('click', () => void saveMaint({ ...msObj, enabled: !msObj.enabled }, '已更新自动维护开关'));
+    root.querySelector('#chk-tool')?.addEventListener('change', e => void saveMaint({ ...msObj, filter_tool_logs: e.target.checked }));
+    root.querySelector('#chk-build')?.addEventListener('change', e => void saveMaint({ ...msObj, filter_build_output: e.target.checked }));
+    root.querySelector('#chk-ack')?.addEventListener('change', e => void saveMaint({ ...msObj, filter_short_acks: e.target.checked }));
+    root.querySelector('#sel-ret')?.addEventListener('change', e => void saveMaint({ ...msObj, retention_days: Number(e.target.value) }));
+    root.querySelector('#btn-run-maint')?.addEventListener('click', async () => {
+      state.busy = true; state.msg = ''; state.err = ''; render();
+      try {
+        const log = await bridge.call('runMaintenance');
+        state.msg = `折叠 ${log.filtered || 0} 条 · 清理 ${log.purged || 0} 条 · 释放 ${log.freed_kb || 0} KB`;
+        bridge.toast(state.msg);
+        await load(false);
+      } catch (e) { state.err = e.message || String(e); }
+      state.busy = false; render();
+    });
+
+    // Builder modal events
+    if (state.builder) {
+      root.querySelector('#btn-decl-close')?.addEventListener('click', () => { state.builder = null; render(); });
+      root.querySelector('#btn-decl-cancel')?.addEventListener('click', () => { state.builder = null; render(); });
+      root.querySelectorAll('[data-bf]').forEach(el => {
+        el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', e => {
+          state.builder[el.dataset.bf] = e.target.value;
+        });
+      });
+      root.querySelector('#decl-sample')?.addEventListener('input', e => { state.builder.sampleText = e.target.value; });
+      root.querySelector('#btn-decl-preview')?.addEventListener('click', () => void refreshBuilderPreview());
+      root.querySelector('#btn-decl-save')?.addEventListener('click', async () => {
+        const b = state.builder;
+        state.busy = true; state.err = ''; render();
+        try {
+          state.status = await bridge.call('saveDeclarativeProvider', {
+            spec: {
+              id: b.id, title: b.title, badge: b.badge, format: b.format,
+              root_dir: b.root_dir, file_pattern: b.file_pattern || undefined,
+              messages_path: b.messages_path || undefined, role_path: b.role_path,
+              content_path: b.content_path, time_path: b.time_path || undefined,
+              project_path: b.project_path || undefined, session_id_path: b.session_id_path || undefined,
+            },
+          });
+          state.openProv = b.id.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+          state.builder = null;
+          state.tab = 'installed';
+          bridge.toast('已保存并热注册声明式适配器');
+        } catch (e) { state.err = e.message || String(e); }
+        state.busy = false; render();
+      });
+      renderBuilderPreviewOnly();
+    }
+  }
+
+  Promise.all([load(false), loadMarket(false)]);
+})();
+</script>
+</body>
+</html>

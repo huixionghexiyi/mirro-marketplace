@@ -1,0 +1,3 @@
+- insert:
+    - id: mirro-agent-provider-antigravity
+      name: '@mirro/agent-provider-antigravity'

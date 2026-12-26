@@ -1,0 +1,3 @@
+- insert:
+    - id: mirro-source-agent-session
+      name: '@mirro/source-agent-session'

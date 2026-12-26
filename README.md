@@ -30,11 +30,25 @@
 
 ## 2. 当前市场收录一览
 
-### 🔌 数据源采集器（Sources）
+### 🔌 一级数据源采集器（Sources）
 | ID | 名称 | 分类 | UI 模式 | 说明 | 路径 |
 |---|---|---|---|---|---|
+| `dingtalk` | 钉钉工作消息 | `im` | `custom` | 通过本机 `dws` CLI 采集钉钉群聊与私聊消息 | [`sources/dingtalk`](./sources/dingtalk) |
+| `wechat` | 微信本地采集 | `im` | `custom` | 读取微信 4.x SQLCipher 消息、图片/语音/表情与备注归一 | [`sources/wechat`](./sources/wechat) |
+| `agent_session` | 本地 Agent 会话 | `agent` | `custom` | 薄 Hub 容器：托管脱敏/防自引用/游标与二级子插件生态 | [`sources/agent-session`](./sources/agent-session) |
+| `gmail` | Gmail 邮箱 | `mail` | `custom` | Gmail REST API + OAuth 2.0：仅保存文本与小图，大图与文件不下载仅留原邮件链接 | [`sources/gmail`](./sources/gmail) |
 | `rss_feed` | RSS / Atom 订阅源 | `feed` | `schema` | 零外部依赖增量采集 RSS 2.0 / Atom 订阅文章与博客更新 | [`sources/rss-feed`](./sources/rss-feed) |
 | `local_markdown` | 本地 Markdown / Obsidian 笔记 | `docs` | `schema` | 增量同步本地 Markdown / Obsidian 文件夹变更与 `#标签` | [`sources/local-markdown`](./sources/local-markdown) |
+
+### 🧩 二级数据源子插件（`agent_session` Sub-plugins）
+| Provider ID | 名称 | UI 模式 | 路径 |
+|---|---|---|---|
+| `claude` | Claude Code | `schema` | [`subplugins/agent_session/claude`](./subplugins/agent_session/claude) |
+| `antigravity` | Antigravity / Orca | `custom` | [`subplugins/agent_session/antigravity`](./subplugins/agent_session/antigravity) |
+| `codex` | Codex CLI | `schema` | [`subplugins/agent_session/codex`](./subplugins/agent_session/codex) |
+| `gemini` | Gemini CLI | `schema` | [`subplugins/agent_session/gemini`](./subplugins/agent_session/gemini) |
+| `cursor` | Cursor | `custom` | [`subplugins/agent_session/cursor`](./subplugins/agent_session/cursor) |
+| `opencode` | OpenCode | `schema` | [`subplugins/agent_session/opencode`](./subplugins/agent_session/opencode) |
 
 ### 📄 免代码声明式适配器（Declarative）
 | ID | 宿主源 | 名称 | 格式 | 说明 | 路径 |
@@ -44,6 +58,10 @@
 ### ✨ 数据分析规则（Analysis Tasks）
 | ID | 名称 | 分类 | 目标去向 | 默认调度 | 路径 |
 |---|---|---|---|---|---|
+| `triage` | 信号提取与待办整理 | 核心官方 | `triage` | 新事件触发 | [`tasks/triage.md`](./tasks/triage.md) |
+| `daily` | 每日工作复盘 | 核心官方 | `daily` | 工作日 18:30 | [`tasks/daily.md`](./tasks/daily.md) |
+| `reflect` | 知识自进化体检 | 核心官方 | `triage` | 手动 | [`tasks/reflect.md`](./tasks/reflect.md) |
+| `self-evolve` | 提示词自我诊断 | 核心官方 | `triage` | 手动 | [`tasks/self-evolve.md`](./tasks/self-evolve.md) |
 | `weekly-okr` | 周报与 OKR 复盘 | 复盘沉淀 | `daily` | 每周五 18:00 | [`tasks/weekly-okr.md`](./tasks/weekly-okr.md) |
 | `meeting-minutes` | 会议纪要与行动项 | 会议办公 | `triage` | 新事件触发 | [`tasks/meeting-minutes.md`](./tasks/meeting-minutes.md) |
 | `bug-postmortem` | 故障复盘与根因归档 | 工程研效 | `triage` | 手动 | [`tasks/bug-postmortem.md`](./tasks/bug-postmortem.md) |

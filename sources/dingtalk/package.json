@@ -1,0 +1,51 @@
+{
+  "name": "@mirro/source-dingtalk",
+  "version": "0.1.0",
+  "description": "通过 dws CLI 采集钉钉群聊与私聊消息，支持组织模糊找人、部门职位补全与单会话批量同步开关。",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "keywords": [
+    "dsh-bundle",
+    "mirro-plugin",
+    "mirro-source",
+    "dingtalk"
+  ],
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "ui",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "mirro": {
+    "pluginKind": "source",
+    "sourceId": "dingtalk",
+    "title": "钉钉工作消息",
+    "badge": "钉",
+    "accentColor": "#007AFF",
+    "category": "im",
+    "driver": "本机 dws CLI（纯 TS Bundle）",
+    "ui": {
+      "mode": "custom",
+      "entry": "./ui/index.html"
+    }
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1 || ^4.1.0 || ^4.2.0"
+  }
+}

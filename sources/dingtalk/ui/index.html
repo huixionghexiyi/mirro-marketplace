@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>钉钉工作消息 · 插件配置</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px;
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+    background: var(--bg, #f6f6f7); color: var(--ink, #1d1d1f);
+  }
+  .stack { display: flex; flex-direction: column; gap: 14px; max-width: 780px; margin: 0 auto; }
+  .card { background: var(--card, #ffffff); border: 1px solid var(--line-light, #e5e5ea); border-radius: 13px; overflow: hidden; }
+  .card-hd { padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line-light, #e5e5ea); }
+  .card-bd { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .between { justify-content: space-between; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; background: var(--sidebar, #f2f2f7); border: 1px solid var(--line-light, #e5e5ea); font-size: 11.5px; color: var(--ink-sec, #6e6e73); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #8e8e93; }
+  .dot.ok { background: #34c759; } .dot.warn { background: #ff9f0a; } .dot.err { background: #ff3b30; }
+  input, select {
+    flex: 1; min-width: 160px; padding: 7px 11px; border-radius: 9px;
+    border: 1px solid var(--line-light, #e5e5ea); background: var(--sidebar, #f2f2f7);
+    color: var(--ink, #1d1d1f); font-size: 12.5px; outline: none;
+  }
+  input:focus { border-color: var(--accent, #007aff); }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  button {
+    padding: 6px 12px; border-radius: 9px; border: 1px solid var(--line-light, #e5e5ea);
+    background: var(--sidebar, #f2f2f7); color: var(--ink, #1d1d1f); font-size: 12px; cursor: pointer;
+  }
+  button.primary { background: var(--accent, #007aff); border-color: var(--accent, #007aff); color: #fff; font-weight: 500; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .list { border: 1px solid var(--line-light, #e5e5ea); border-radius: 10px; overflow: hidden; }
+  .item { padding: 9px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line-light, #e5e5ea); }
+  .item:first-child { border-top: none; }
+  .meta { font-size: 11.5px; color: var(--ink-sec, #6e6e73); }
+  .err { font-size: 12px; color: #ff3b30; word-break: break-all; }
+  details summary { padding: 11px 16px; cursor: pointer; color: var(--ink-sec, #6e6e73); font-size: 12px; list-style: none; }
+  details[open] summary { border-bottom: 1px solid var(--line-light, #e5e5ea); }
+  .switch { position: relative; width: 34px; height: 20px; border-radius: 999px; background: var(--line-light, #d1d1d6); border: none; padding: 0; }
+  .switch.on { background: var(--accent, #007aff); }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .switch.on::after { transform: translateX(14px); }
+</style>
+</head>
+<body>
+<div class="stack" id="root">加载中…</div>
+<script src="/mirro/plugin-ui-sdk.js"></script>
+<script>
+(() => {
+  const bridge = window.MirroPluginUI.createClient();
+  const state = { status: null, me: '', query: '', candidates: null, busy: false, err: '' };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const stateMeta = {
+    ready: ['ok', '已就绪'],
+    tool_missing: ['warn', '未安装 dws'],
+    not_logged_in: ['warn', '未登录'],
+    unsupported: ['err', '企业未开通'],
+    error: ['err', '检测出错'],
+  };
+
+  async function load(force = false) {
+    try {
+      state.err = '';
+      const [st, cfg] = await Promise.all([bridge.getStatus(force), bridge.getConfig()]);
+      state.status = st;
+      if (cfg && typeof cfg.me === 'string') state.me = cfg.me;
+    } catch (e) {
+      state.err = e.message || String(e);
+    }
+    render();
+  }
+
+  function render() {
+    const root = document.getElementById('root');
+    const st = state.status;
+    if (!st) { root.innerHTML = `<div class="card"><div class="card-bd">${state.err ? `<div class="err">${esc(state.err)}</div>` : '正在检测本机 dws CLI…'}</div></div>`; return; }
+    const r = st.readiness || { state: 'error' };
+    const [dotCls, label] = stateMeta[r.state] || ['err', r.state];
+    const convs = st.conversations || [];
+    const selKeys = new Set(convs.map(c => c.key));
+    const setup = st.setup || {};
+    const enabledCount = convs.filter(c => c.enabled !== false).length;
+
+    let envBody = '';
+    if (r.state === 'tool_missing') {
+      envBody = `<div class="meta">请先安装钉钉官方 dws CLI：</div><div class="row"><code>${esc(setup.install_command || 'npm install -g dingtalk-workspace-cli')}</code><button data-copy="${esc(setup.install_command || 'npm install -g dingtalk-workspace-cli')}">复制</button></div>`;
+    } else if (r.state === 'not_logged_in') {
+      envBody = `<div class="meta">dws 已安装，请先在终端完成登录：</div><div class="row"><code>${esc(setup.login_command || 'dws auth login')}</code><button data-copy="${esc(setup.login_command || 'dws auth login')}">复制</button></div>`;
+    } else if (r.state === 'ready') {
+      envBody = `<div class="meta">已就绪 · dws ${esc(st.version || '')} · 纯 TypeScript 插件</div>`;
+    } else {
+      envBody = `<div class="err">${esc(r.message || '检测出错')}</div>`;
+    }
+
+    root.innerHTML = `
+      <div class="card">
+        <div class="card-hd">
+          <div class="row"><strong>dws CLI 运行环境</strong><span class="pill"><span class="dot ${dotCls}"></span>${esc(label)}${st.version ? ' · ' + esc(st.version) : ''}</span></div>
+          <button id="btn-redetect" ${state.busy ? 'disabled' : ''}>${state.busy ? '检测中…' : '重新检测'}</button>
+        </div>
+        <div class="card-bd">${envBody}</div>
+      </div>
+
+      ${r.state === 'ready' ? `
+      <div class="card">
+        <div class="card-hd">
+          <strong>订阅的钉钉会话 (${convs.length})</strong>
+          <span class="meta">已启用批量 ${enabledCount}/${convs.length}</span>
+        </div>
+        <div class="card-bd">
+          <form id="search-form" class="row">
+            <input id="q-input" value="${esc(state.query)}" placeholder="输入人名、花名或群名搜索（支持部门职位补全）…" />
+            <button class="primary" type="submit" ${state.busy ? 'disabled' : ''}>搜索</button>
+          </form>
+          ${Array.isArray(state.candidates) ? `
+            <div class="list">
+              ${state.candidates.length ? state.candidates.map(c => `
+                <div class="item">
+                  <div><span class="meta">[${esc(c.kind === 'group' ? '群聊' : '私聊')}]</span> <strong>${esc(c.title)}</strong> ${c.subtitle ? `<span class="meta">· ${esc(c.subtitle)}</span>` : ''}</div>
+                  <button data-add="${esc(c.key)}" data-title="${esc(c.title)}" data-kind="${esc(c.kind)}" ${selKeys.has(c.key) ? 'disabled' : ''}>${selKeys.has(c.key) ? '已添加' : '+ 添加'}</button>
+                </div>
+              `).join('') : '<div class="item"><span class="meta">未找到匹配的群聊或联系人</span></div>'}
+            </div>
+          ` : ''}
+          ${convs.length ? `
+            <div class="list">
+              ${convs.map(c => {
+                const on = c.enabled !== false;
+                return `<div class="item">
+                  <div><span class="meta">[${esc(c.kind === 'group' ? '群聊' : '私聊')}]</span> <strong>${esc(c.title)}</strong> <span class="meta">${c.cursor ? '上次 ' + esc(String(c.cursor).slice(5, 16).replace('T', ' ')) : '待采集'}</span></div>
+                  <div class="row">
+                    <span class="meta">参与批量</span>
+                    <button class="switch ${on ? 'on' : ''}" data-toggle="${esc(c.key)}" aria-label="切换批量同步"></button>
+                    <button data-del="${esc(c.key)}">移除</button>
+                  </div>
+                </div>`;
+              }).join('')}
+            </div>
+          ` : '<div class="meta">尚未添加任何订阅会话，请在上方搜索添加。</div>'}
+        </div>
+      </div>
+
+      <div class="card">
+        <details>
+          <summary>▸ 身份与同步偏好</summary>
+          <div class="card-bd">
+            <div class="row">
+              <input id="me-input" value="${esc(state.me)}" placeholder="我在钉钉里的显示名称" />
+              <button id="btn-detect-me">用当前登录账号</button>
+              <button id="btn-save-me" class="primary">保存</button>
+            </div>
+          </div>
+        </details>
+      </div>` : ''}
+
+      ${state.err ? `<div class="card"><div class="card-bd"><div class="err">${esc(state.err)}</div></div></div>` : ''}
+    `;
+
+    root.querySelector('#btn-redetect')?.addEventListener('click', async () => {
+      state.busy = true; render();
+      try { state.status = await bridge.call('redetect'); } catch (e) { state.err = e.message; }
+      state.busy = false; render();
+    });
+    root.querySelectorAll('[data-copy]').forEach(btn => btn.addEventListener('click', () => {
+      navigator.clipboard?.writeText(btn.dataset.copy).catch(() => {});
+      bridge.toast('已复制命令');
+    }));
+    root.querySelector('#search-form')?.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const q = root.querySelector('#q-input').value.trim();
+      state.query = q;
+      if (!q) { state.candidates = null; render(); return; }
+      state.busy = true; state.err = ''; render();
+      try {
+        const found = await bridge.call('search', { query: q });
+        state.candidates = found; render();
+        const desc = await bridge.call('describe', { candidates: found }).catch(() => found);
+        state.candidates = desc;
+      } catch (e) { state.err = e.message; }
+      state.busy = false; render();
+    });
+    root.querySelectorAll('[data-add]').forEach(btn => btn.addEventListener('click', async () => {
+      const next = [...(state.status.conversations || []).map(({ kind, key, title, enabled }) => ({ kind, key, title, enabled: enabled !== false }))];
+      if (!next.some(c => c.key === btn.dataset.add)) {
+        next.push({ kind: btn.dataset.kind, key: btn.dataset.add, title: btn.dataset.title, enabled: true });
+        await bridge.saveConversations(next);
+        bridge.toast('已添加会话：' + btn.dataset.title);
+        await load(false);
+      }
+    }));
+    root.querySelectorAll('[data-toggle]').forEach(btn => btn.addEventListener('click', async () => {
+      const next = (state.status.conversations || []).map(({ kind, key, title, enabled }) => ({
+        kind, key, title, enabled: key === btn.dataset.toggle ? !(enabled !== false) : enabled !== false,
+      }));
+      await bridge.saveConversations(next);
+      await load(false);
+    }));
+    root.querySelectorAll('[data-del]').forEach(btn => btn.addEventListener('click', async () => {
+      const next = (state.status.conversations || [])
+        .filter(c => c.key !== btn.dataset.del)
+        .map(({ kind, key, title, enabled }) => ({ kind, key, title, enabled: enabled !== false }));
+      await bridge.saveConversations(next);
+      bridge.toast('已移除订阅');
+      await load(false);
+    }));
+    root.querySelector('#btn-detect-me')?.addEventListener('click', async () => {
+      try {
+        const res = await bridge.call('detectMe');
+        if (res && res.name) {
+          state.me = res.name;
+          await bridge.call('saveMe', { name: res.name });
+          bridge.toast('已识别：' + res.name);
+          render();
+        } else {
+          state.err = '未能自动识别当前账号名称'; render();
+        }
+      } catch (e) { state.err = e.message; render(); }
+    });
+    root.querySelector('#btn-save-me')?.addEventListener('click', async () => {
+      const v = root.querySelector('#me-input').value.trim();
+      state.me = v;
+      await bridge.call('saveMe', { name: v });
+      bridge.toast('已保存显示名称');
+    });
+  }
+
+  load(false);
+})();
+</script>
+</body>
+</html>

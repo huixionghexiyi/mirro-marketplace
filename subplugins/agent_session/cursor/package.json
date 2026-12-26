@@ -1,0 +1,57 @@
+{
+  "name": "@mirro/agent-provider-cursor",
+  "version": "0.1.0",
+  "description": "只读解析 Cursor Composer / Chat 本地 SQLite 工作区存储，提供多 Workspace 勾选独立配置 UI。",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "keywords": [
+    "dsh-bundle",
+    "mirro-plugin",
+    "mirro-agent-provider",
+    "cursor"
+  ],
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "ui",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "mirro": {
+    "pluginKind": "source-subplugin",
+    "hostSource": "agent_session",
+    "providerId": "cursor",
+    "title": "Cursor",
+    "badge": "CR",
+    "accentColor": "#30B0C7",
+    "category": "agent",
+    "driver": "嵌套 UI 子插件 · 只读 state.vscdb（Workspace 可筛选）",
+    "probePaths": [
+      "~/Library/Application Support/Cursor/User/workspaceStorage",
+      "~/.config/Cursor/User/workspaceStorage",
+      "%APPDATA%/Cursor/User/workspaceStorage"
+    ],
+    "ui": {
+      "mode": "custom",
+      "entry": "./ui/index.html"
+    }
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1 || ^4.1.0 || ^4.2.0"
+  }
+}

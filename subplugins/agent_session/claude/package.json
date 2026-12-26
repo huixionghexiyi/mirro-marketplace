@@ -1,0 +1,53 @@
+{
+  "name": "@mirro/agent-provider-claude",
+  "version": "0.1.0",
+  "description": "增量采集 Claude Code 本地 JSONL 会话（~/.claude/projects/），支持工具调用摘要、错误输出与 ai-title。",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "keywords": [
+    "dsh-bundle",
+    "mirro-plugin",
+    "mirro-agent-provider",
+    "claude"
+  ],
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "mirro": {
+    "pluginKind": "source-subplugin",
+    "hostSource": "agent_session",
+    "providerId": "claude",
+    "title": "Claude Code",
+    "badge": "C",
+    "accentColor": "#FF7E5F",
+    "category": "agent",
+    "driver": "纯 TS 子插件 · 读取 ~/.claude/projects/**/*.jsonl",
+    "probePaths": [
+      "~/.claude/projects"
+    ],
+    "ui": {
+      "mode": "schema"
+    }
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1 || ^4.1.0 || ^4.2.0"
+  }
+}

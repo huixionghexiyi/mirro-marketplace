@@ -1,0 +1,3 @@
+- insert:
+    - id: mirro-agent-provider-codex
+      name: '@mirro/agent-provider-codex'

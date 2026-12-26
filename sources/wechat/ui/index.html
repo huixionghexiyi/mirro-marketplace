@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>微信本地采集 · 插件配置</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px;
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+    background: var(--bg, #f6f6f7); color: var(--ink, #1d1d1f);
+  }
+  .stack { display: flex; flex-direction: column; gap: 14px; max-width: 780px; margin: 0 auto; }
+  .steps { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .step-pill {
+    padding: 5px 11px; border-radius: 999px; font-size: 12px; cursor: pointer;
+    border: 1px solid var(--line-light, #e5e5ea); background: var(--card, #fff); color: var(--ink-sec, #6e6e73);
+  }
+  .step-pill.on { background: var(--accent, #007aff); border-color: var(--accent, #007aff); color: #fff; font-weight: 500; }
+  .step-pill.ok { border-color: #34c759; color: #248a3d; }
+  .card { background: var(--card, #ffffff); border: 1px solid var(--line-light, #e5e5ea); border-radius: 13px; overflow: hidden; }
+  .card-hd { padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line-light, #e5e5ea); }
+  .card-bd { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  input, select {
+    flex: 1; min-width: 170px; padding: 7px 11px; border-radius: 9px;
+    border: 1px solid var(--line-light, #e5e5ea); background: var(--sidebar, #f2f2f7);
+    color: var(--ink, #1d1d1f); font-size: 12.5px; outline: none;
+  }
+  input.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  input:focus { border-color: var(--accent, #007aff); }
+  button {
+    padding: 6px 12px; border-radius: 9px; border: 1px solid var(--line-light, #e5e5ea);
+    background: var(--sidebar, #f2f2f7); color: var(--ink, #1d1d1f); font-size: 12px; cursor: pointer;
+  }
+  button.primary { background: var(--accent, #007aff); border-color: var(--accent, #007aff); color: #fff; font-weight: 500; }
+  button.danger { color: #ff3b30; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; background: var(--sidebar, #f2f2f7); border: 1px solid var(--line-light, #e5e5ea); font-size: 11.5px; color: var(--ink-sec, #6e6e73); }
+  .list { border: 1px solid var(--line-light, #e5e5ea); border-radius: 10px; overflow: hidden; }
+  .item { padding: 9px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line-light, #e5e5ea); }
+  .item:first-child { border-top: none; }
+  .meta { font-size: 11.5px; color: var(--ink-sec, #6e6e73); }
+  .err { font-size: 12px; color: #ff3b30; word-break: break-all; }
+  .ok { font-size: 12px; color: #248a3d; }
+  details summary { padding: 11px 16px; cursor: pointer; color: var(--ink-sec, #6e6e73); font-size: 12px; list-style: none; }
+  details[open] summary { border-bottom: 1px solid var(--line-light, #e5e5ea); }
+  .switch { position: relative; width: 34px; height: 20px; border-radius: 999px; background: var(--line-light, #d1d1d6); border: none; padding: 0; }
+  .switch.on { background: var(--accent, #007aff); }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .switch.on::after { transform: translateX(14px); }
+</style>
+</head>
+<body>
+<div class="stack" id="root">加载中…</div>
+<script src="/mirro/plugin-ui-sdk.js"></script>
+<script>
+(() => {
+  const bridge = window.MirroPluginUI.createClient();
+  const state = {
+    step: 3, status: null, me: '', query: '', candidates: null,
+    keyInput: '', dataDir: '', account: '', busy: false, capturing: false, captureMsg: '', err: '', okMsg: ''
+  };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  bridge.onEvent('wechat:key-progress', p => {
+    state.captureMsg = (p && p.stage) ? p.stage : '正在抓取密钥…';
+    if (p && p.error) { state.err = p.error; state.capturing = false; }
+    render();
+  });
+
+  async function load(force = false) {
+    try {
+      state.err = '';
+      const [st, cfg] = await Promise.all([bridge.getStatus(force), bridge.getConfig()]);
+      state.status = st;
+      const wi = st.wechat_info || {};
+      state.dataDir = wi.data_dir || '';
+      state.account = wi.active_account || (wi.accounts && wi.accounts[0]) || '';
+      if (!wi.has_disk_access && wi.probed) state.step = 1;
+      else if (!wi.has_key && wi.probed) state.step = 3;
+      if (cfg && typeof cfg.me === 'string') state.me = cfg.me;
+    } catch (e) {
+      state.err = e.message || String(e);
+    }
+    render();
+  }
+
+  function render() {
+    const root = document.getElementById('root');
+    const st = state.status;
+    if (!st) {
+      root.innerHTML = `<div class="card"><div class="card-bd">${state.err ? `<div class="err">${esc(state.err)}</div>` : '正在加载微信插件状态…'}</div></div>`;
+      return;
+    }
+    const wi = st.wechat_info || {};
+    const convs = st.conversations || [];
+    const selKeys = new Set(convs.map(c => c.key));
+    const steps = [
+      { n: 1, title: '全盘访问权限', ok: Boolean(wi.has_disk_access) },
+      { n: 2, title: '选择账号目录', ok: Boolean(wi.active_account) },
+      { n: 3, title: '解密密钥', ok: Boolean(wi.has_key && wi.key_verified) },
+      { n: 4, title: '订阅会话', ok: convs.length > 0 },
+    ];
+
+    let stepHtml = '';
+    if (state.step === 1) {
+      stepHtml = `<div class="card">
+        <div class="card-hd"><strong>第 1 步：macOS 完全磁盘访问权限</strong><span class="pill">${wi.has_disk_access ? '已授权' : wi.probed ? '未授权' : '未探测'}</span></div>
+        <div class="card-bd">
+          <div class="meta">遵循隐私安全原则，仅在你点击「探测微信环境」或打开系统设置授权后读取本地微信容器。</div>
+          <div class="row">
+            <button id="btn-probe" class="primary">探测微信环境</button>
+            <button id="btn-open-fda">打开完全磁盘访问设置</button>
+          </div>
+        </div>
+      </div>`;
+    } else if (state.step === 2) {
+      stepHtml = `<div class="card">
+        <div class="card-hd"><strong>第 2 步：账号与数据目录</strong></div>
+        <div class="card-bd">
+          <input id="dir-input" class="mono" value="${esc(state.dataDir)}" placeholder="微信数据目录" />
+          <div class="row">
+            <select id="acct-select">
+              ${(wi.accounts && wi.accounts.length ? wi.accounts : [state.account || '']).map(a => `<option value="${esc(a)}" ${a === state.account ? 'selected' : ''}>${esc(a || '未检测到账号')}</option>`).join('')}
+            </select>
+            <button id="btn-save-dir" class="primary">保存目录与账号</button>
+          </div>
+        </div>
+      </div>`;
+    } else if (state.step === 3) {
+      stepHtml = `<div class="card">
+        <div class="card-hd"><strong>第 3 步：SQLCipher 数据库解密密钥</strong><span class="pill">${wi.has_key ? '已配置 ' + esc(wi.key_hint || '') : '待解锁'}</span></div>
+        <div class="card-bd">
+          <div class="meta">密钥通过 stdin 安全传入 mirro-wechat-helper 校验，仅存本机受限 0600 文件，绝不出现在命令行或前端状态。</div>
+          <div class="row">
+            ${wi.can_auto_capture ? `<button id="btn-capture" class="primary" ${state.capturing ? 'disabled' : ''}>${state.capturing ? '抓取中…' : '🔑 一键自动抓取密钥'}</button>` : ''}
+            ${state.capturing ? `<button id="btn-cancel-capture">取消</button>` : ''}
+            <input id="key-input" type="password" class="mono" value="${esc(state.keyInput)}" placeholder="或手动输入 64 位 Hex 密钥…" />
+            <button id="btn-save-key" ${state.busy ? 'disabled' : ''}>验证并保存</button>
+            ${wi.has_key ? `<button id="btn-clear-key" class="danger">清除</button>` : ''}
+          </div>
+          ${state.captureMsg ? `<div class="meta">${esc(state.captureMsg)}</div>` : ''}
+        </div>
+      </div>`;
+    } else {
+      stepHtml = `<div class="card"><div class="card-bd"><div class="meta">在下方搜索微信联系人或群聊并勾选参与批量同步。</div></div></div>`;
+    }
+
+    root.innerHTML = `
+      <div class="steps">
+        ${steps.map(s => `<button class="step-pill ${state.step === s.n ? 'on' : s.ok ? 'ok' : ''}" data-step="${s.n}">${s.ok ? '✓ ' : s.n + '. '}${esc(s.title)}</button>`).join('')}
+        <button id="btn-refresh" style="margin-left:auto">重新检测</button>
+      </div>
+
+      ${stepHtml}
+
+      <div class="card">
+        <div class="card-hd"><strong>订阅的微信会话 (${convs.length})</strong><span class="meta">已启用批量 ${convs.filter(c => c.enabled !== false).length}/${convs.length}</span></div>
+        <div class="card-bd">
+          <form id="search-form" class="row">
+            <input id="q-input" value="${esc(state.query)}" placeholder="搜索微信联系人、备注或群聊…" />
+            <button class="primary" type="submit" ${state.busy ? 'disabled' : ''}>搜索</button>
+          </form>
+          ${Array.isArray(state.candidates) ? `<div class="list">
+            ${state.candidates.length ? state.candidates.map(c => `<div class="item">
+              <div><span class="meta">[${esc(c.kind === 'group' ? '群聊' : '私聊')}]</span> <strong>${esc(c.title)}</strong> ${c.subtitle ? `<span class="meta">· ${esc(c.subtitle)}</span>` : ''}</div>
+              <button data-add="${esc(c.key)}" data-title="${esc(c.title)}" data-kind="${esc(c.kind)}" ${selKeys.has(c.key) ? 'disabled' : ''}>${selKeys.has(c.key) ? '已添加' : '+ 添加'}</button>
+            </div>`).join('') : '<div class="item"><span class="meta">未找到匹配联系人或群聊</span></div>'}
+          </div>` : ''}
+          ${convs.length ? `<div class="list">
+            ${convs.map(c => {
+              const on = c.enabled !== false;
+              return `<div class="item">
+                <div><span class="meta">[${esc(c.kind === 'group' ? '群聊' : '私聊')}]</span> <strong>${esc(c.title)}</strong></div>
+                <div class="row">
+                  <span class="meta">参与批量</span>
+                  <button class="switch ${on ? 'on' : ''}" data-toggle="${esc(c.key)}" aria-label="切换批量同步"></button>
+                  <button class="danger" data-del="${esc(c.key)}">移除</button>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>` : '<div class="meta">尚未订阅任何微信会话。</div>'}
+        </div>
+      </div>
+
+      <div class="card">
+        <details>
+          <summary>▸ 微信高级设置（我的昵称 · 图片/语音/表情解码 · 备注归一）</summary>
+          <div class="card-bd">
+            <div class="row">
+              <input id="me-input" value="${esc(state.me)}" placeholder="我在微信里显示的名字" />
+              <button id="btn-detect-me">用当前账号</button>
+              <button id="btn-save-me" class="primary">保存</button>
+            </div>
+            <div class="meta">内置驱动：<code>mirro-wechat-helper</code>（纯 Rust SQLCipher 4 + VideoToolbox HEVC + SILK 语音 + 备注改名自动归一）。</div>
+          </div>
+        </details>
+      </div>
+
+      ${state.err ? `<div class="card"><div class="card-bd"><div class="err">${esc(state.err)}</div></div></div>` : ''}
+      ${state.okMsg ? `<div class="card"><div class="card-bd"><div class="ok">${esc(state.okMsg)}</div></div></div>` : ''}
+    `;
+
+    root.querySelectorAll('[data-step]').forEach(btn => btn.addEventListener('click', () => { state.step = Number(btn.dataset.step); render(); }));
+    root.querySelector('#btn-refresh')?.addEventListener('click', () => load(true));
+    root.querySelector('#btn-probe')?.addEventListener('click', () => load(true));
+    root.querySelector('#btn-open-fda')?.addEventListener('click', () => bridge.call('openFda').catch(e => { state.err = e.message; render(); }));
+    root.querySelector('#btn-save-dir')?.addEventListener('click', async () => {
+      try {
+        state.busy = true; render();
+        state.status = await bridge.call('saveConfig', {
+          data_dir: root.querySelector('#dir-input').value.trim(),
+          account: root.querySelector('#acct-select').value,
+        });
+        state.okMsg = '目录与账号已保存'; bridge.toast(state.okMsg);
+      } catch (e) { state.err = e.message; }
+      state.busy = false; render();
+    });
+    root.querySelector('#btn-capture')?.addEventListener('click', async () => {
+      state.capturing = true; state.err = ''; state.captureMsg = '正在启动自动抓取…'; render();
+      try {
+        state.status = await bridge.call('captureKey', { __async: true });
+        state.okMsg = '自动抓取任务已启动，请在灵动岛或下方观察进度';
+        await load(false);
+      } catch (e) { state.err = e.message; }
+      state.capturing = false; render();
+    });
+    root.querySelector('#btn-cancel-capture')?.addEventListener('click', () => bridge.call('cancelCaptureKey'));
+    root.querySelector('#btn-save-key')?.addEventListener('click', async () => {
+      const k = root.querySelector('#key-input').value.trim();
+      if (!k) return;
+      state.busy = true; state.err = ''; render();
+      try {
+        state.status = await bridge.call('saveConfig', { data_dir: state.dataDir, account: state.account, key_hex: k });
+        state.keyInput = ''; state.okMsg = '密钥校验通过并已安全保存'; bridge.toast(state.okMsg);
+      } catch (e) { state.err = e.message; }
+      state.busy = false; render();
+    });
+    root.querySelector('#btn-clear-key')?.addEventListener('click', async () => {
+      try {
+        state.status = await bridge.call('clearKey', { account: state.account });
+        bridge.toast('已清除密钥'); render();
+      } catch (e) { state.err = e.message; render(); }
+    });
+    root.querySelector('#search-form')?.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const q = root.querySelector('#q-input').value.trim();
+      state.query = q;
+      if (!q) { state.candidates = null; render(); return; }
+      state.busy = true; state.err = ''; render();
+      try { state.candidates = await bridge.call('search', { query: q }); }
+      catch (e) { state.err = e.message; }
+      state.busy = false; render();
+    });
+    root.querySelectorAll('[data-add]').forEach(btn => btn.addEventListener('click', async () => {
+      const next = [...(state.status.conversations || []).map(({ kind, key, title, enabled }) => ({ kind, key, title, enabled: enabled !== false }))];
+      if (!next.some(c => c.key === btn.dataset.add)) {
+        next.push({ kind: btn.dataset.kind, key: btn.dataset.add, title: btn.dataset.title, enabled: true });
+        await bridge.saveConversations(next);
+        bridge.toast('已订阅：' + btn.dataset.title);
+        await load(false);
+      }
+    }));
+    root.querySelectorAll('[data-toggle]').forEach(btn => btn.addEventListener('click', async () => {
+      const next = (state.status.conversations || []).map(({ kind, key, title, enabled }) => ({
+        kind, key, title, enabled: key === btn.dataset.toggle ? !(enabled !== false) : enabled !== false,
+      }));
+      await bridge.saveConversations(next);
+      await load(false);
+    }));
+    root.querySelectorAll('[data-del]').forEach(btn => btn.addEventListener('click', async () => {
+      const next = (state.status.conversations || [])
+        .filter(c => c.key !== btn.dataset.del)
+        .map(({ kind, key, title, enabled }) => ({ kind, key, title, enabled: enabled !== false }));
+      await bridge.saveConversations(next);
+      bridge.toast('已移除订阅');
+      await load(false);
+    }));
+    root.querySelector('#btn-detect-me')?.addEventListener('click', async () => {
+      try {
+        const res = await bridge.call('detectMe');
+        if (res && res.name) {
+          state.me = res.name;
+          await bridge.call('saveMe', { name: res.name });
+          bridge.toast('已识别：' + res.name); render();
+        }
+      } catch (e) { state.err = e.message; render(); }
+    });
+    root.querySelector('#btn-save-me')?.addEventListener('click', async () => {
+      const v = root.querySelector('#me-input').value.trim();
+      state.me = v;
+      await bridge.call('saveMe', { name: v });
+      bridge.toast('已保存昵称');
+    });
+  }
+
+  load(false);
+})();
+</script>
+</body>
+</html>

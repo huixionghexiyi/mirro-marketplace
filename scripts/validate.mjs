@@ -153,8 +153,11 @@ function parseTaskMarkdown(raw) {
 
   const id = typeof meta.id === 'string' ? meta.id.trim() : ''
   const name = typeof meta.name === 'string' ? meta.name.trim() : ''
+  const origin = typeof meta.origin === 'string' ? meta.origin.trim() : 'community'
   if (!id || !/^[a-z0-9-]+$/.test(id)) errs.push('id 必填，且仅允许小写字母、数字与短横线')
-  if (RESERVED_CORE_TASKS.has(id)) errs.push(`id "${id}" 为 Mirro 核心内置任务保留 ID，不可覆盖`)
+  if (RESERVED_CORE_TASKS.has(id) && origin !== 'official') {
+    errs.push(`id "${id}" 为 Mirro 核心官方任务保留 ID，社区规则不可占用`)
+  }
   if (!name) errs.push('name 必填')
   if (!sections.sys) errs.push('缺少必填段落：## sys')
   if (!sections.rules) errs.push('缺少必填段落：## rules')
@@ -172,7 +175,7 @@ function parseTaskMarkdown(raw) {
     }
   }
 
-  if (!body.includes('{{events}}') && !/\{\{events\.[a-zA-Z0-9_-]+\}\}/.test(body)) {
+  if (!body.includes('{{events}}') && !/\{\{events\.[a-zA-Z0-9_-]+\}\}/.test(body) && id !== 'reflect' && id !== 'self-evolve') {
     warns.push('未检测到 {{events}} 或 {{events.<sourceId>}} 占位符')
   }
   if (!body.includes('{{preference_rules}}')) {
