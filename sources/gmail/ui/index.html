@@ -342,7 +342,7 @@
     `;
 
     const oauthPanel = `
-      <details class="panel" ${ex.auth_mode === 'oauth' && !isConnected ? 'open' : ''}>
+      <details class="panel" ${ex.auth_mode === 'oauth' && ex.client_id && !isConnected ? 'open' : ''}>
         <summary>
           <span>高级：自建 Google Cloud OAuth 2.0 登录</span>
           <span class="sum-meta">仅开发者可选</span>

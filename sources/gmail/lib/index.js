@@ -494,11 +494,14 @@ function buildEffectiveQuery(baseQuery, params, prevState) {
 }
 
 function resolveAuthMode(cfg, hasAppPassword, hasOAuthToken) {
-  if (cfg.auth_mode === 'oauth' || cfg.auth_mode === 'app_password') {
-    return cfg.auth_mode
+  const hasOAuthConfig = hasOAuthToken || Boolean(typeof cfg.client_id === 'string' && cfg.client_id.trim())
+  if (cfg.auth_mode === 'oauth' && hasOAuthConfig) {
+    return 'oauth'
   }
-  if (hasAppPassword) return 'app_password'
-  if (hasOAuthToken || (typeof cfg.client_id === 'string' && cfg.client_id.trim())) {
+  if (cfg.auth_mode === 'app_password' || hasAppPassword) {
+    return 'app_password'
+  }
+  if (hasOAuthConfig) {
     return 'oauth'
   }
   return 'app_password'
