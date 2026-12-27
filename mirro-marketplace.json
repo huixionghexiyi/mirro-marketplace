@@ -16,7 +16,7 @@
   },
   "trustLevel": "official",
   "minMirroVersion": "0.1.0",
-  "updatedAt": "2026-12-26T15:30:00Z",
+  "updatedAt": "2026-12-27T05:09:54Z",
   "sources": [
     {
       "id": "dingtalk",
@@ -497,10 +497,10 @@
     {
       "id": "people-relations",
       "pkg": "@mirro/task-people-relations",
-      "version": "1.0.0",
-      "name": "人际关系与人物洞察",
+      "version": "1.1.0",
+      "name": "人物洞察与自我画像",
       "icon": "👤",
-      "description": "跨微信、钉钉、Gmail 等多渠道互动记录，沉淀重要人物的性格特点、沟通偏好、与我的关系及重点特殊事件到「知识库 → 👤 人物关系」。",
+      "description": "跨微信、钉钉、Gmail 与本机编码会话，沉淀「我」的自我画像与重要人物的性格特点、沟通偏好、关系及重点特殊事件到「知识库 → 👤 人物」。",
       "category": "核心官方",
       "dest": "triage",
       "effort": "high",
@@ -527,7 +527,7 @@
       "delivery": {
         "type": "file",
         "path": "tasks/people-relations.md",
-        "sha256": "db8575dc55f63eb5b358ce1090456095b2d71c8ae392f01d666790aeed809670"
+        "sha256": "61ea72faae0223d01aca77fe086efe1cb6b6220a1db0ad108e01e010e62f29d1"
       }
     },
     {
