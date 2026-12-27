@@ -24,12 +24,13 @@
   .card-bd { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
   .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   input, select {
-    flex: 1; min-width: 170px; padding: 7px 11px; border-radius: 9px;
+    flex: 1; min-width: 150px; padding: 7px 11px; border-radius: 9px;
     border: 1px solid var(--line-light, #e5e5ea); background: var(--sidebar, #f2f2f7);
     color: var(--ink, #1d1d1f); font-size: 12.5px; outline: none;
   }
+  select.compact { flex: 0 1 auto; min-width: 140px; padding: 5px 9px; font-size: 12px; }
   input.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-  input:focus { border-color: var(--accent, #007aff); }
+  input:focus, select:focus { border-color: var(--accent, #007aff); }
   button {
     padding: 6px 12px; border-radius: 9px; border: 1px solid var(--line-light, #e5e5ea);
     background: var(--sidebar, #f2f2f7); color: var(--ink, #1d1d1f); font-size: 12px; cursor: pointer;
@@ -37,16 +38,24 @@
   button.primary { background: var(--accent, #007aff); border-color: var(--accent, #007aff); color: #fff; font-weight: 500; }
   button.danger { color: #ff3b30; }
   button:disabled { opacity: .5; cursor: not-allowed; }
-  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; background: var(--sidebar, #f2f2f7); border: 1px solid var(--line-light, #e5e5ea); font-size: 11.5px; color: var(--ink-sec, #6e6e73); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; background: var(--sidebar, #f2f2f7); border: 1px solid var(--line-light, #e5e5ea); font-size: 11px; color: var(--ink-sec, #6e6e73); }
+  .pill.ok { border-color: rgba(52, 199, 89, .38); background: rgba(52, 199, 89, .1); color: var(--ok-ink, #248a3d); }
+  .pill.warn { border-color: rgba(255, 149, 0, .35); background: rgba(255, 149, 0, .1); color: var(--warn-ink, #b25000); }
   .list { border: 1px solid var(--line-light, #e5e5ea); border-radius: 10px; overflow: hidden; }
   .item { padding: 9px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line-light, #e5e5ea); }
   .item:first-child { border-top: none; }
+  .ext-block { padding: 11px 13px; border: 1px solid var(--line-light, #e5e5ea); border-radius: 11px; background: var(--surface, #fafafa); display: flex; flex-direction: column; gap: 8px; }
+  .ext-hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .ext-title { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; }
+  .ext-sub { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 6px; border-top: 1px dashed var(--line-light, #e5e5ea); }
+  .chk { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-sec, #6e6e73); cursor: pointer; user-select: none; }
+  .chk input[type="checkbox"] { flex: none; min-width: 0; width: 14px; height: 14px; padding: 0; accent-color: var(--accent, #007aff); }
   .meta { font-size: 11.5px; color: var(--ink-sec, #6e6e73); }
   .err { font-size: 12px; color: #ff3b30; word-break: break-all; }
-  .ok { font-size: 12px; color: #248a3d; }
+  .ok { font-size: 12px; color: var(--ok-ink, #248a3d); }
   details summary { padding: 11px 16px; cursor: pointer; color: var(--ink-sec, #6e6e73); font-size: 12px; list-style: none; }
   details[open] summary { border-bottom: 1px solid var(--line-light, #e5e5ea); }
-  .switch { position: relative; width: 34px; height: 20px; border-radius: 999px; background: var(--line-light, #d1d1d6); border: none; padding: 0; }
+  .switch { position: relative; width: 34px; height: 20px; border-radius: 999px; background: var(--line-light, #d1d1d6); border: none; padding: 0; flex-shrink: 0; }
   .switch.on { background: var(--accent, #007aff); }
   .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
   .switch.on::after { transform: translateX(14px); }
@@ -60,7 +69,7 @@
   const bridge = window.MirroPluginUI.createClient();
   const state = {
     step: 3, status: null, me: '', query: '', candidates: null,
-    keyInput: '', dataDir: '', account: '', busy: false, capturing: false, captureMsg: '', err: '', okMsg: ''
+    keyInput: '', dataDir: '', account: '', busy: false, capturing: false, syncingAvatars: false, captureMsg: '', err: '', okMsg: ''
   };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -87,6 +96,26 @@
     render();
   }
 
+  async function saveExt(patch, toastText) {
+    try {
+      state.busy = true;
+      state.err = '';
+      render();
+      state.status = await bridge.call('saveConfig', {
+        data_dir: state.dataDir || null,
+        account: state.account || null,
+        ...patch,
+      });
+      state.okMsg = toastText || '扩展采集设置已保存';
+      bridge.toast(state.okMsg);
+    } catch (e) {
+      state.err = e.message || String(e);
+    } finally {
+      state.busy = false;
+      render();
+    }
+  }
+
   function render() {
     const root = document.getElementById('root');
     const st = state.status;
@@ -97,6 +126,15 @@
     const wi = st.wechat_info || {};
     const convs = st.conversations || [];
     const selKeys = new Set(convs.map(c => c.key));
+    const syncMoments = wi.sync_moments !== false;
+    const momentsScope = wi.moments_scope || 'all';
+    const syncMomentsMedia = wi.sync_moments_media !== false;
+    const syncFavorites = wi.sync_favorites !== false;
+    const favoritesMode = wi.favorites_mode || 'all';
+    const fetchFavArticles = wi.fetch_favorite_articles !== false;
+    const syncAvatars = wi.sync_avatars !== false;
+    const syncedAvatarsCount = Number(wi.synced_avatars_count || 0);
+
     const steps = [
       { n: 1, title: '全盘访问权限', ok: Boolean(wi.has_disk_access) },
       { n: 2, title: '选择账号目录', ok: Boolean(wi.active_account) },
@@ -133,7 +171,7 @@
       stepHtml = `<div class="card">
         <div class="card-hd"><strong>第 3 步：SQLCipher 数据库解密密钥</strong><span class="pill">${wi.has_key ? '已配置 ' + esc(wi.key_hint || '') : '待解锁'}</span></div>
         <div class="card-bd">
-          <div class="meta">密钥通过 stdin 安全传入 mirro-wechat-helper 校验，仅存本机受限 0600 文件，绝不出现在命令行或前端状态。</div>
+          <div class="meta">密钥通过 stdin 安全传入 mirro-wechat-helper 校验，仅存本机受限 0600 文件，绝不出现在命令行或前端状态。同一主密钥自动复用至聊天、朋友圈、收藏与头像数据库。</div>
           <div class="row">
             ${wi.can_auto_capture ? `<button id="btn-capture" class="primary" ${state.capturing ? 'disabled' : ''}>${state.capturing ? '抓取中…' : '🔑 一键自动抓取密钥'}</button>` : ''}
             ${state.capturing ? `<button id="btn-cancel-capture">取消</button>` : ''}
@@ -145,7 +183,7 @@
         </div>
       </div>`;
     } else {
-      stepHtml = `<div class="card"><div class="card-bd"><div class="meta">在下方搜索微信联系人或群聊并勾选参与批量同步。</div></div></div>`;
+      stepHtml = `<div class="card"><div class="card-bd"><div class="meta">在下方搜索微信联系人或群聊并勾选参与批量同步，同时可开启朋友圈、收藏与联系人头像扩展采集。</div></div></div>`;
     }
 
     root.innerHTML = `
@@ -186,6 +224,78 @@
       </div>
 
       <div class="card">
+        <div class="card-hd">
+          <strong>✨ 扩展采集范围</strong>
+          <span class="meta">朋友圈 · 收藏 · 头像 · 合并转发</span>
+        </div>
+        <div class="card-bd">
+          <div class="ext-block">
+            <div class="ext-hd">
+              <div class="ext-title">
+                <span>🌸 朋友圈动态</span>
+                ${wi.probed ? `<span class="pill ${wi.has_sns_db ? 'ok' : 'warn'}">${wi.has_sns_db ? '已检测到 sns.db' : '暂未检测到本机缓存'}</span>` : ''}
+              </div>
+              <button id="sw-moments" class="switch ${syncMoments ? 'on' : ''}" aria-label="切换朋友圈采集" ${state.busy ? 'disabled' : ''}></button>
+            </div>
+            <div class="meta">读取本机已浏览过的朋友圈文字、位置、点赞与评论线程，自动归入信号流虚拟频道「🌸 朋友圈动态」并反哺「👤 人物」档案。</div>
+            ${syncMoments ? `<div class="ext-sub">
+              <span class="meta">采集范围</span>
+              <select id="sel-moments-scope" class="compact" ${state.busy ? 'disabled' : ''}>
+                <option value="all" ${momentsScope === 'all' ? 'selected' : ''}>全部本机缓存</option>
+                <option value="subscribed" ${momentsScope === 'subscribed' ? 'selected' : ''}>仅已订阅好友与本人</option>
+                <option value="self" ${momentsScope === 'self' ? 'selected' : ''}>仅我自己的朋友圈</option>
+              </select>
+              <label class="chk">
+                <input id="chk-moments-media" type="checkbox" ${syncMomentsMedia ? 'checked' : ''} ${state.busy ? 'disabled' : ''} />
+                <span>解密本机配图缓存（ISAAC-64）</span>
+              </label>
+            </div>` : ''}
+          </div>
+
+          <div class="ext-block">
+            <div class="ext-hd">
+              <div class="ext-title">
+                <span>⭐ 微信收藏</span>
+                ${wi.probed ? `<span class="pill ${wi.has_favorite_db ? 'ok' : 'warn'}">${wi.has_favorite_db ? '已检测到 favorite.db' : '暂未检测到本机缓存'}</span>` : ''}
+              </div>
+              <button id="sw-favorites" class="switch ${syncFavorites ? 'on' : ''}" aria-label="切换微信收藏采集" ${state.busy ? 'disabled' : ''}></button>
+            </div>
+            <div class="meta">同步收藏的公众号文章、笔记、聊天记录与链接摘要，自动归入虚拟频道「⭐ 微信收藏」。</div>
+            ${syncFavorites ? `<div class="ext-sub">
+              <span class="meta">收藏类型</span>
+              <select id="sel-favorites-mode" class="compact" ${state.busy ? 'disabled' : ''}>
+                <option value="all" ${favoritesMode === 'all' ? 'selected' : ''}>全部收藏类型</option>
+                <option value="notes_and_articles" ${favoritesMode === 'notes_and_articles' ? 'selected' : ''}>仅笔记、文章与聊天记录</option>
+              </select>
+              <label class="chk">
+                <input id="chk-fav-articles" type="checkbox" ${fetchFavArticles ? 'checked' : ''} ${state.busy ? 'disabled' : ''} />
+                <span>自动抓取公众号文章正文（mp.weixin.qq.com）</span>
+              </label>
+            </div>` : ''}
+          </div>
+
+          <div class="ext-block">
+            <div class="ext-hd">
+              <div class="ext-title">
+                <span>🖼️ 联系人头像同步</span>
+                ${wi.probed ? `<span class="pill ${wi.has_head_image_db ? 'ok' : 'warn'}">${wi.has_head_image_db ? (syncedAvatarsCount > 0 ? '已缓存 ' + syncedAvatarsCount + ' 位' : '已检测到 head_image.db') : '暂未检测到本机头像库'}</span>` : ''}
+              </div>
+              <button id="sw-avatars" class="switch ${syncAvatars ? 'on' : ''}" aria-label="切换联系人头像同步" ${state.busy ? 'disabled' : ''}></button>
+            </div>
+            <div class="meta">从本机 <code>head_image.db</code> 提取本人与联系人头像写入 Mirro 通用头像中心，自动展示在「信号流」「👤 人物卡片」与「🕸 关系图谱」节点中。</div>
+            <div class="ext-sub">
+              <button id="btn-sync-avatars" ${state.syncingAvatars || !wi.has_key ? 'disabled' : ''}>${state.syncingAvatars ? '正在刷新头像缓存…' : '🔄 立即刷新头像缓存'}</button>
+              <span class="meta">每次增量采集也会自动补齐新联系人头像</span>
+            </div>
+          </div>
+
+          <div class="meta" style="padding: 2px 4px;">
+            📑 <strong>聊天深度解析（已内置开启）</strong>：支持多级合并转发 <code>&lt;recorditem&gt;</code> 折叠卡片展开、微信原生语音转文字 <code>&lt;voicetrans&gt;</code>、位置/转账/红包/文件/群公告/引用消息结构化解析。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
         <details>
           <summary>▸ 微信高级设置（我的昵称 · 图片/语音/表情解码 · 备注归一）</summary>
           <div class="card-bd">
@@ -194,7 +304,7 @@
               <button id="btn-detect-me">用当前账号</button>
               <button id="btn-save-me" class="primary">保存</button>
             </div>
-            <div class="meta">内置驱动：<code>mirro-wechat-helper</code>（纯 Rust SQLCipher 4 + VideoToolbox HEVC + SILK 语音 + 备注改名自动归一）。</div>
+            <div class="meta">内置驱动：<code>mirro-wechat-helper</code>（纯 Rust SQLCipher 4 + VideoToolbox HEVC + SILK 语音 + ISAAC-64 朋友圈配图 + 备注改名自动归一）。</div>
           </div>
         </details>
       </div>
@@ -278,6 +388,40 @@
       bridge.toast('已移除订阅');
       await load(false);
     }));
+
+    // Extension toggles
+    root.querySelector('#sw-moments')?.addEventListener('click', () =>
+      saveExt({ sync_moments: !syncMoments }, !syncMoments ? '已开启朋友圈动态采集' : '已关闭朋友圈动态采集'));
+    root.querySelector('#sel-moments-scope')?.addEventListener('change', ev =>
+      saveExt({ moments_scope: ev.target.value }, '已更新朋友圈采集范围'));
+    root.querySelector('#chk-moments-media')?.addEventListener('change', ev =>
+      saveExt({ sync_moments_media: Boolean(ev.target.checked) }, '已更新朋友圈配图解密设置'));
+
+    root.querySelector('#sw-favorites')?.addEventListener('click', () =>
+      saveExt({ sync_favorites: !syncFavorites }, !syncFavorites ? '已开启微信收藏采集' : '已关闭微信收藏采集'));
+    root.querySelector('#sel-favorites-mode')?.addEventListener('change', ev =>
+      saveExt({ favorites_mode: ev.target.value }, '已更新微信收藏过滤模式'));
+    root.querySelector('#chk-fav-articles')?.addEventListener('change', ev =>
+      saveExt({ fetch_favorite_articles: Boolean(ev.target.checked) }, '已更新公众号正文抓取设置'));
+
+    root.querySelector('#sw-avatars')?.addEventListener('click', () =>
+      saveExt({ sync_avatars: !syncAvatars }, !syncAvatars ? '已开启联系人头像同步' : '已关闭联系人头像同步'));
+    root.querySelector('#btn-sync-avatars')?.addEventListener('click', async () => {
+      state.syncingAvatars = true; state.err = ''; render();
+      try {
+        const res = await bridge.call('syncAvatars');
+        const synced = Number(res && res.synced || 0);
+        const total = Number(res && res.total_avatars || synced);
+        state.okMsg = `头像同步完成：本次写入 ${synced} 位，当前共缓存 ${total} 位联系人头像`;
+        bridge.toast(state.okMsg);
+        await load(true);
+      } catch (e) {
+        state.err = e.message || String(e);
+      } finally {
+        state.syncingAvatars = false; render();
+      }
+    });
+
     root.querySelector('#btn-detect-me')?.addEventListener('click', async () => {
       try {
         const res = await bridge.call('detectMe');

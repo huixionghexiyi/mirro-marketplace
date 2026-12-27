@@ -16,7 +16,7 @@
   },
   "trustLevel": "official",
   "minMirroVersion": "0.1.0",
-  "updatedAt": "2026-12-27T05:09:54Z",
+  "updatedAt": "2026-12-27T06:38:48Z",
   "sources": [
     {
       "id": "dingtalk",
@@ -57,9 +57,9 @@
     {
       "id": "wechat",
       "pkg": "@mirro/source-wechat",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "title": "微信本地采集",
-      "description": "读取本机微信 4.x SQLCipher 消息、图片/语音/表情，支持一键密钥抓取、增量同步与备注改名归一。",
+      "description": "读取本机微信 4.x SQLCipher 消息、图片/语音/表情、多级合并转发、语音转文字、朋友圈动态、微信收藏与联系人头像，支持一键密钥抓取与备注归一。",
       "badge": "微",
       "accentColor": "#34C759",
       "category": "im",
@@ -497,10 +497,10 @@
     {
       "id": "people-relations",
       "pkg": "@mirro/task-people-relations",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "name": "人物洞察与自我画像",
       "icon": "👤",
-      "description": "跨微信、钉钉、Gmail 与本机编码会话，沉淀「我」的自我画像与重要人物的性格特点、沟通偏好、关系及重点特殊事件到「知识库 → 👤 人物」。",
+      "description": "跨微信（含私聊、群聊与朋友圈动态）、钉钉、Gmail 与本机编码会话，沉淀「我」的自我画像与重要人物的性格特点、沟通偏好、关系及重点特殊事件到「知识库 → 👤 人物」。",
       "category": "核心官方",
       "dest": "triage",
       "effort": "high",
@@ -527,7 +527,7 @@
       "delivery": {
         "type": "file",
         "path": "tasks/people-relations.md",
-        "sha256": "61ea72faae0223d01aca77fe086efe1cb6b6220a1db0ad108e01e010e62f29d1"
+        "sha256": "e2fe2b4e88179f3f9530fff4cc4b61df32d092cfbb9e681330f3bdb7aa499bcc"
       }
     },
     {

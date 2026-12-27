@@ -78,7 +78,21 @@ export function apply(ctx) {
 | `occurred_at` | 事件真实发生时间，RFC3339 / ISO-8601 格式（如 `new Date(ts).toISOString()`）。切忌全部填成当前拉取时间！ |
 | `content_kind` | 语义分类：`message`（聊天）/ `document`（文档/文章/笔记）/ `email`（邮件）/ `issue`（工单/PR）/ `event`（日程/日志）。 |
 | `tags` | 1–3 个简洁 `#标签`（如 `['#订阅', '#技术']`）。 |
-| `metadata` | `JSON.stringify({ url, title, ... })`，用于前端溯源跳转或后续扩展。 |
+| `metadata` | `JSON.stringify({ url, title, ... })`，用于前端溯源跳转或通用富卡片协议（见下文 2.3.1）。 |
+
+### 2.3.1 平台级通用富卡片与联系人头像协议（零改 Rust / 零改前端）
+
+Mirro 已把富媒体卡片渲染与联系人头像管理抽象为**平台级通用能力**，任何数据源插件（飞书、Slack、X/Twitter、Readwise、Notion 等）只需按标准协议写入事件或调用 `ctx.avatars`，即可自动获得原生视觉体验，无需修改 Mirro 本体代码：
+
+1. **通用联系人头像中心（`ctx.avatars`）**：
+   - 调用 `await ctx.avatars.set({ senderId, displayName, localPath | base64, filename?, mimeType? })` 即可将联系人头像去重存入 Mirro 本地媒体库；
+   - 约定：`senderId: "__self__"` 用于注册用户本人头像，自动展示在「信号流」我方消息、「知识库 → 👤 人物」置顶自我画像与「🕸 关系图谱」中心「我」节点；
+   - 其他联系人头像自动按 `(source_type, sender_id)` 或 `display_name` 渲染在「信号流」头像与「👤 人物」档案/图谱中。
+2. **通用富事件渲染协议（`EventRecord.metadata` JSON）**：
+   - **多级合并转发卡片**（`rich_kind: "forward"`）：`{ rich_kind: "forward", title, count, truncated?, items: [{ sender, time?, kind?, text, url?, children? }] }` → 自动渲染可折叠多级对话树。
+   - **社交动态 / 朋友圈卡片**（`rich_kind: "post"`）：`{ rich_kind: "post", body, location?, link?: { title, description?, url? }, likes?: string[], comments?: [{ author, reply_to?, text, time? }] }` + `media_paths` → 自动渲染多图九宫格、位置、链接与点赞/评论区。
+   - **收藏 / 书签 / 摘录卡片**（`rich_kind: "bookmark"`）：`{ rich_kind: "bookmark", bookmark_type, title, source_name?, url?, excerpt?, article_fetched?: boolean, items?: ForwardItem[] }` → 自动渲染分类徽章、全文折叠区与外链跳转。
+   - **语音消息原生转文字**：`{ duration_ms?, transcript: "转写文本" }` → 自动在音频播放器下方展示转写内容。
 
 ### 2.4 `append` vs `upsert` 模式
 - **不可变消息流**（群聊、邮件、RSS 条目、Agent 对话）：使用默认 `ctx.ingest(batch)`（`mode: 'append'`），已有 `external_id` 自动跳过。

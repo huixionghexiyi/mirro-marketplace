@@ -146,17 +146,25 @@ async function runHelperStream(args, opts = {}) {
 	});
 }
 function buildSaveConfigInvocation(root, payload) {
+	const stdinJson = {
+		data_dir: payload.data_dir ?? null,
+		account: payload.account ?? null,
+		key_hex: payload.key_hex ?? null
+	};
+	if (typeof payload.sync_moments === "boolean") stdinJson.sync_moments = payload.sync_moments;
+	if (typeof payload.moments_scope === "string" && payload.moments_scope) stdinJson.moments_scope = payload.moments_scope;
+	if (typeof payload.sync_moments_media === "boolean") stdinJson.sync_moments_media = payload.sync_moments_media;
+	if (typeof payload.sync_favorites === "boolean") stdinJson.sync_favorites = payload.sync_favorites;
+	if (typeof payload.favorites_mode === "string" && payload.favorites_mode) stdinJson.favorites_mode = payload.favorites_mode;
+	if (typeof payload.fetch_favorite_articles === "boolean") stdinJson.fetch_favorite_articles = payload.fetch_favorite_articles;
+	if (typeof payload.sync_avatars === "boolean") stdinJson.sync_avatars = payload.sync_avatars;
 	return {
 		args: [
 			"save-config",
 			"--root",
 			root
 		],
-		stdinJson: {
-			data_dir: payload.data_dir ?? null,
-			account: payload.account ?? null,
-			key_hex: payload.key_hex ?? null
-		}
+		stdinJson
 	};
 }
 function asPullProgress(data) {
@@ -181,9 +189,9 @@ function createWeChatPlugin(uiDir = locateUiDir()) {
 	return {
 		id: SOURCE_TYPE,
 		pkg: "@mirro/source-wechat",
-		version: "0.1.0",
+		version: "0.2.0",
 		title: "微信本地采集",
-		description: "读取本机微信 4.x SQLCipher 消息、图片/语音/表情，支持一键抓密钥与备注归一。",
+		description: "读取本机微信 4.x SQLCipher 聊天（含多级合并转发与语音转文字）、图片/语音/表情、朋友圈动态、微信收藏与联系人头像。",
 		badge: "微",
 		accentColor: "#34C759",
 		category: "im",
@@ -249,13 +257,25 @@ function createWeChatPlugin(uiDir = locateUiDir()) {
 				const inv = buildSaveConfigInvocation(ctx.root, {
 					data_dir: typeof params.data_dir === "string" ? params.data_dir : null,
 					account: typeof params.account === "string" ? params.account : null,
-					key_hex: typeof params.key_hex === "string" ? params.key_hex : null
+					key_hex: typeof params.key_hex === "string" ? params.key_hex : null,
+					sync_moments: typeof params.sync_moments === "boolean" ? params.sync_moments : undefined,
+					moments_scope: typeof params.moments_scope === "string" ? params.moments_scope : undefined,
+					sync_moments_media: typeof params.sync_moments_media === "boolean" ? params.sync_moments_media : undefined,
+					sync_favorites: typeof params.sync_favorites === "boolean" ? params.sync_favorites : undefined,
+					favorites_mode: typeof params.favorites_mode === "string" ? params.favorites_mode : undefined,
+					fetch_favorite_articles: typeof params.fetch_favorite_articles === "boolean" ? params.fetch_favorite_articles : undefined,
+					sync_avatars: typeof params.sync_avatars === "boolean" ? params.sync_avatars : undefined
 				});
 				return runHelperJson(inv.args, {
 					stdinJson: inv.stdinJson,
 					timeoutMs: 3e4
 				});
 			},
+			syncAvatars: async (ctx) => runHelperJson([
+				"sync-avatars",
+				"--root",
+				ctx.root
+			], { timeoutMs: 6e4 }),
 			clearKey: async (ctx, params) => {
 				const args = [
 					"clear-key",

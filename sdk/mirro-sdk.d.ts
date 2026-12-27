@@ -91,6 +91,15 @@ export interface SavedMediaResult {
   pointer: string
 }
 
+export interface ContactAvatarEntry {
+  source_type: string
+  sender_id: string
+  display_name: string
+  media_hash: string
+  local_path: string
+  updated_at: string
+}
+
 export interface PullParams {
   source?: string
   days?: number
@@ -200,6 +209,18 @@ export interface MirroSourceContext {
     filename?: string
     mime_type?: string
   }): Promise<SavedMediaResult>
+  /** Generic contact avatar center (auto-rendered in Signal Stream, Person cards, and Relation Graph). */
+  readonly avatars: {
+    set(input: {
+      senderId: string
+      displayName?: string
+      localPath?: string
+      base64?: string
+      filename?: string
+      mimeType?: string
+    }): Promise<ContactAvatarEntry>
+    list(): Promise<ContactAvatarEntry[]>
+  }
   readonly cursors: {
     get(key: string): Promise<string | null>
     set(key: string, value: string): Promise<void>
