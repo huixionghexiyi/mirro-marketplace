@@ -133,7 +133,7 @@
     const favoritesMode = wi.favorites_mode || 'all';
     const fetchFavArticles = wi.fetch_favorite_articles !== false;
     const syncAvatars = wi.sync_avatars !== false;
-    const syncedAvatarsCount = Number(wi.synced_avatars_count || 0);
+    const syncedAvatarsCount = Number(wi.avatar_count ?? wi.synced_avatars_count ?? 0);
 
     const steps = [
       { n: 1, title: '全盘访问权限', ok: Boolean(wi.has_disk_access) },
@@ -411,7 +411,7 @@
       try {
         const res = await bridge.call('syncAvatars');
         const synced = Number(res && res.synced || 0);
-        const total = Number(res && res.total_avatars || synced);
+        const total = Number(res && (res.total ?? res.total_avatars) || synced);
         state.okMsg = `头像同步完成：本次写入 ${synced} 位，当前共缓存 ${total} 位联系人头像`;
         bridge.toast(state.okMsg);
         await load(true);
