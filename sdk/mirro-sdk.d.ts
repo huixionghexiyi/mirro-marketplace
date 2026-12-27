@@ -209,6 +209,12 @@ export interface MirroSourceContext {
     filename?: string
     mime_type?: string
   }): Promise<SavedMediaResult>
+  /** Append on-demand downloaded media onto an existing event and optionally update its metadata JSON. */
+  appendEventMedia(
+    eventId: string,
+    mediaPaths: string[],
+    metadata?: string,
+  ): Promise<{ ok: boolean; media: Array<{ hash: string; mime_type: string; size_bytes: number; local_path: string }> }>
   /** Generic contact avatar center (auto-rendered in Signal Stream, Person cards, and Relation Graph). */
   readonly avatars: {
     set(input: {

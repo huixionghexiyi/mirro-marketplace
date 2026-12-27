@@ -93,6 +93,7 @@ Mirro 已把富媒体卡片渲染与联系人头像管理抽象为**平台级通
    - **社交动态 / 朋友圈卡片**（`rich_kind: "post"`）：`{ rich_kind: "post", body, location?, link?: { title, description?, url? }, likes?: string[], comments?: [{ author, reply_to?, text, time? }] }` + `media_paths` → 自动渲染多图九宫格、位置、链接与点赞/评论区。
    - **收藏 / 书签 / 摘录卡片**（`rich_kind: "bookmark"`）：`{ rich_kind: "bookmark", bookmark_type, title, source_name?, url?, excerpt?, article_fetched?: boolean, items?: ForwardItem[] }` → 自动渲染分类徽章、全文折叠区与外链跳转。
    - **语音消息原生转文字**：`{ duration_ms?, transcript: "转写文本" }` → 自动在音频播放器下方展示转写内容。
+   - **通用文件附件卡片**（`attachments[]`）：`{ attachments: [{ name, size, mime?, media_hash?, status: "saved" | "skipped_size" | "not_downloaded" | "remote_only", max_mb?, hint?, remote_url?, download_action?: { source, method, params } }] }` → 自动在信号流中渲染文件图标、大小与状态，已入库文件一键「打开 / 下载到下载目录 / 访达显示」，未下载大文件若声明 `download_action` 自动呈现「↓ 按需下载到本地」按钮（点击直接触发插件 RPC 并经 `ctx.appendEventMedia(eventId, [path], nextMetadata)` 原地回填）。
 
 ### 2.4 `append` vs `upsert` 模式
 - **不可变消息流**（群聊、邮件、RSS 条目、Agent 对话）：使用默认 `ctx.ingest(batch)`（`mode: 'append'`），已有 `external_id` 自动跳过。

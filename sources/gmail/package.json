@@ -1,11 +1,11 @@
 {
   "name": "@mirro-community/source-gmail",
-  "version": "0.3.0",
-  "description": "免 JSON / 免 Google Cloud 接入 Gmail：通过 16 位应用专用密码只读直连 IMAP，增量保留邮件正文与小尺寸图片，大图与非图片文件附件不下载，仅保留附件信息与原始 Gmail 链接。",
+  "version": "0.4.0",
+  "description": "免 JSON / 免 Google Cloud 接入多账号 Gmail：支持同时绑定多个 Gmail 邮箱、独立检索规则与隔离游标；通过 16 位应用专用密码只读直连 IMAP，自动保留正文、小图与 ≤10 MB 文件附件，超限大文件支持信号流内一键按需下载或跳转原邮件。",
   "license": "MIT",
   "type": "module",
   "main": "./lib/index.js",
-  "keywords": ["dsh-bundle", "mirro-plugin", "mirro-source", "gmail", "google", "email", "mail", "imap"],
+  "keywords": ["dsh-bundle", "mirro-plugin", "mirro-source", "gmail", "google", "email", "mail", "imap", "multi-account"],
   "exports": {
     ".": "./lib/index.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
@@ -24,7 +24,7 @@
     "badge": "GM",
     "accentColor": "#EA4335",
     "category": "mail",
-    "driver": "纯 ESM · 应用专用密码 IMAP 只读直连（零外部依赖，免 JSON）",
+    "driver": "纯 ESM · 多账号应用专用密码 IMAP 只读直连（≤10 MB 附件自动入库 + 按需下载）",
     "ui": { "mode": "custom", "entry": "./ui/index.html" }
   },
   "dependencies": {},

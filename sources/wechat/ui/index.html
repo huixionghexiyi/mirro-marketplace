@@ -59,6 +59,8 @@
   .switch.on { background: var(--accent, #007aff); }
   .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
   .switch.on::after { transform: translateX(14px); }
+  .chip { padding: 3px 9px; border-radius: 999px; font-size: 11px; border: 1px solid var(--line-light, #e5e5ea); background: var(--card, #fff); color: var(--ink-sec, #6e6e73); cursor: pointer; }
+  .chip.on { background: var(--accent, #007aff); border-color: var(--accent, #007aff); color: #fff; font-weight: 500; }
 </style>
 </head>
 <body>
@@ -134,6 +136,17 @@
     const fetchFavArticles = wi.fetch_favorite_articles !== false;
     const syncAvatars = wi.sync_avatars !== false;
     const syncedAvatarsCount = Number(wi.avatar_count ?? wi.synced_avatars_count ?? 0);
+    const syncFiles = wi.sync_files !== false;
+    const maxFileMb = Number(wi.max_file_mb || 10);
+    const WX_FILE_TYPES = [
+      { id: 'pdf', label: 'PDF' },
+      { id: 'doc', label: 'Word / TXT / MD' },
+      { id: 'sheet', label: 'Excel / CSV' },
+      { id: 'archive', label: 'ZIP / 压缩包' },
+      { id: 'code', label: '代码 / 日志' },
+      { id: 'other', label: '其他类型' },
+    ];
+    const activeFileTypes = new Set(Array.isArray(wi.file_types) && wi.file_types.length ? wi.file_types : WX_FILE_TYPES.map(t => t.id));
 
     const steps = [
       { n: 1, title: '全盘访问权限', ok: Boolean(wi.has_disk_access) },
@@ -226,9 +239,29 @@
       <div class="card">
         <div class="card-hd">
           <strong>✨ 扩展采集范围</strong>
-          <span class="meta">朋友圈 · 收藏 · 头像 · 合并转发</span>
+          <span class="meta">聊天文件 · 朋友圈 · 收藏 · 头像 · 合并转发</span>
         </div>
         <div class="card-bd">
+          <div class="ext-block">
+            <div class="ext-hd">
+              <div class="ext-title">
+                <span>📎 聊天文件自动采集</span>
+                ${wi.probed ? `<span class="pill ${wi.has_hardlink_db ? 'ok' : 'warn'}">${wi.has_hardlink_db ? '已检测到 hardlink.db & msg/file' : '仅本地明文目录'}</span>` : ''}
+              </div>
+              <button id="sw-files" class="switch ${syncFiles ? 'on' : ''}" aria-label="切换聊天文件采集" ${state.busy ? 'disabled' : ''}></button>
+            </div>
+            <div class="meta">自动追踪单聊与群聊文件（含主动发出的文件），按 <code>hardlink.db</code> → <code>msg/file/</code> 定位并去重入库，可在信号流中直接打开、下载到「下载」或在访达中显示。</div>
+            ${syncFiles ? `<div class="ext-sub">
+              <span class="meta">大小上限</span>
+              <select id="sel-file-mb" class="compact" ${state.busy ? 'disabled' : ''}>
+                ${[5, 10, 20, 50].map(v => `<option value="${v}" ${maxFileMb === v ? 'selected' : ''}>≤ ${v} MB${v === 10 ? '（推荐）' : ''}</option>`).join('')}
+              </select>
+              <div class="row" style="gap:5px;">
+                ${WX_FILE_TYPES.map(t => `<button type="button" class="chip ${activeFileTypes.has(t.id) ? 'on' : ''}" data-wx-ftype="${t.id}" ${state.busy ? 'disabled' : ''}>${activeFileTypes.has(t.id) ? '✓ ' : ''}${t.label}</button>`).join('')}
+              </div>
+            </div>` : ''}
+          </div>
+
           <div class="ext-block">
             <div class="ext-hd">
               <div class="ext-title">
@@ -390,6 +423,21 @@
     }));
 
     // Extension toggles
+    root.querySelector('#sw-files')?.addEventListener('click', () =>
+      saveExt({ sync_files: !syncFiles }, !syncFiles ? '已开启聊天文件自动采集' : '已关闭聊天文件自动采集'));
+    root.querySelector('#sel-file-mb')?.addEventListener('change', ev =>
+      saveExt({ max_file_mb: Number(ev.target.value || 10) }, `聊天文件采集上限已设为 ≤ ${ev.target.value} MB`));
+    root.querySelectorAll('[data-wx-ftype]').forEach(btn => btn.addEventListener('click', () => {
+      const next = new Set(activeFileTypes);
+      const id = btn.dataset.wxFtype;
+      if (next.has(id)) {
+        if (next.size > 1) next.delete(id);
+      } else {
+        next.add(id);
+      }
+      saveExt({ file_types: [...next] }, '已更新聊天文件类型过滤');
+    }));
+
     root.querySelector('#sw-moments')?.addEventListener('click', () =>
       saveExt({ sync_moments: !syncMoments }, !syncMoments ? '已开启朋友圈动态采集' : '已关闭朋友圈动态采集'));
     root.querySelector('#sel-moments-scope')?.addEventListener('change', ev =>

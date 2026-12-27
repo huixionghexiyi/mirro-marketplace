@@ -158,6 +158,9 @@ function buildSaveConfigInvocation(root, payload) {
 	if (typeof payload.favorites_mode === "string" && payload.favorites_mode) stdinJson.favorites_mode = payload.favorites_mode;
 	if (typeof payload.fetch_favorite_articles === "boolean") stdinJson.fetch_favorite_articles = payload.fetch_favorite_articles;
 	if (typeof payload.sync_avatars === "boolean") stdinJson.sync_avatars = payload.sync_avatars;
+	if (typeof payload.sync_files === "boolean") stdinJson.sync_files = payload.sync_files;
+	if (typeof payload.max_file_mb === "number" && Number.isFinite(payload.max_file_mb)) stdinJson.max_file_mb = Math.round(payload.max_file_mb);
+	if (Array.isArray(payload.file_types)) stdinJson.file_types = payload.file_types.map(String);
 	return {
 		args: [
 			"save-config",
@@ -189,9 +192,9 @@ function createWeChatPlugin(uiDir = locateUiDir()) {
 	return {
 		id: SOURCE_TYPE,
 		pkg: "@mirro/source-wechat",
-		version: "0.2.0",
+		version: "0.3.0",
 		title: "微信本地采集",
-		description: "读取本机微信 4.x SQLCipher 聊天（含多级合并转发与语音转文字）、图片/语音/表情、朋友圈动态、微信收藏与联系人头像。",
+		description: "读取本机微信 4.x SQLCipher 聊天（含 ≤10 MB 文件附件、多级合并转发与语音转文字）、图片/语音/表情、朋友圈动态、微信收藏与联系人头像。",
 		badge: "微",
 		accentColor: "#34C759",
 		category: "im",
@@ -264,7 +267,10 @@ function createWeChatPlugin(uiDir = locateUiDir()) {
 					sync_favorites: typeof params.sync_favorites === "boolean" ? params.sync_favorites : undefined,
 					favorites_mode: typeof params.favorites_mode === "string" ? params.favorites_mode : undefined,
 					fetch_favorite_articles: typeof params.fetch_favorite_articles === "boolean" ? params.fetch_favorite_articles : undefined,
-					sync_avatars: typeof params.sync_avatars === "boolean" ? params.sync_avatars : undefined
+					sync_avatars: typeof params.sync_avatars === "boolean" ? params.sync_avatars : undefined,
+					sync_files: typeof params.sync_files === "boolean" ? params.sync_files : undefined,
+					max_file_mb: typeof params.max_file_mb === "number" ? params.max_file_mb : undefined,
+					file_types: Array.isArray(params.file_types) ? params.file_types.map(String) : undefined
 				});
 				return runHelperJson(inv.args, {
 					stdinJson: inv.stdinJson,

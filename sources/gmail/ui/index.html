@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Gmail 邮箱 · 插件配置</title>
+<title>Gmail 邮箱 · 多账号与附件配置</title>
 <style>
   * { box-sizing: border-box; }
   body {
@@ -11,53 +11,50 @@
     font: 13px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
     background: var(--bg, #f6f6f7); color: var(--ink, #1d1d1f);
   }
-  .stack { display: flex; flex-direction: column; gap: 12px; max-width: 720px; margin: 0 auto; }
+  .stack { display: flex; flex-direction: column; gap: 13px; max-width: 760px; margin: 0 auto; }
   .card { background: var(--card, #ffffff); border: 1px solid var(--line-light, #e5e5ea); border-radius: 13px; overflow: hidden; }
-  .card-hd { padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line-light, #e5e5ea); }
-  .card-bd { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .card-hd { padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line-light, #e5e5ea); flex-wrap: wrap; }
+  .card-bd { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
   .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; background: var(--sidebar, #f2f2f7); border: 1px solid var(--line-light, #e5e5ea); font-size: 11.5px; color: var(--ink-sec, #6e6e73); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; background: var(--sidebar, #f2f2f7); border: 1px solid var(--line-light, #e5e5ea); font-size: 11px; color: var(--ink-sec, #6e6e73); }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: #8e8e93; flex-shrink: 0; }
   .dot.ok { background: #34c759; } .dot.warn { background: #ff9f0a; } .dot.err { background: #ff3b30; }
 
-  .step-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
-  .step { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; }
-  .step-num {
-    width: 24px; height: 24px; border-radius: 999px;
-    background: var(--sidebar, #f2f2f7); border: 1px solid var(--line-light, #e5e5ea);
-    color: var(--ink, #1d1d1f); font-size: 12px; font-weight: 600;
-    display: inline-flex; align-items: center; justify-content: center; margin-top: 1px;
-  }
-  .step.done .step-num { background: #34c759; border-color: #34c759; color: #fff; }
-  .step-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .step-title { font-size: 13px; font-weight: 600; color: var(--ink, #1d1d1f); }
-  .step-desc { font-size: 12px; color: var(--ink-sec, #6e6e73); line-height: 1.5; }
+  .acc-list { display: flex; flex-direction: column; }
+  .acc-item { padding: 12px 16px; border-top: 1px solid var(--line-light, #e5e5ea); display: flex; flex-direction: column; gap: 8px; }
+  .acc-item:first-child { border-top: none; }
+  .acc-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .acc-info { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .avatar { width: 32px; height: 32px; border-radius: 999px; background: var(--accent, #007aff); color: #fff; font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .acc-title { font-size: 13px; font-weight: 600; color: var(--ink, #1d1d1f); }
+  .acc-email { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--ink-sec, #6e6e73); }
 
-  .field { display: flex; flex-direction: column; gap: 5px; }
-  .field label { font-size: 12px; font-weight: 500; color: var(--ink, #1d1d1f); }
+  .add-box { padding: 14px 16px; background: var(--surface, #fafafa); border-bottom: 1px solid var(--line-light, #e5e5ea); display: flex; flex-direction: column; gap: 11px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11.5px; font-weight: 500; color: var(--ink-sec, #6e6e73); }
   .input-wrap { position: relative; display: flex; align-items: center; }
   input, select {
-    width: 100%; padding: 8px 11px; border-radius: 9px;
+    width: 100%; padding: 7px 10px; border-radius: 9px;
     border: 1px solid var(--line-light, #d8d8de); background: var(--sidebar, #f2f2f7);
-    color: var(--ink, #1d1d1f); font: inherit; font-size: 13px;
+    color: var(--ink, #1d1d1f); font: inherit; font-size: 12.5px; outline: none;
   }
-  .input-wrap input { padding-right: 60px; }
+  input.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  input:focus, select:focus { border-color: var(--accent, #007aff); }
+  .input-wrap input { padding-right: 54px; }
   .toggle-vis {
-    position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
-    padding: 3px 8px; border-radius: 6px; border: none; background: transparent;
-    color: var(--ink-sec, #6e6e73); font-size: 11.5px; cursor: pointer;
+    position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+    padding: 3px 7px; border-radius: 6px; border: none; background: transparent;
+    color: var(--ink-sec, #6e6e73); font-size: 11px; cursor: pointer;
   }
-  .toggle-vis:hover { color: var(--ink, #1d1d1f); background: var(--card, #fff); }
-  input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible {
-    outline: 2px solid var(--accent, #007aff); outline-offset: 2px;
-  }
-  input[aria-invalid="true"] { border-color: #ff3b30; }
 
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; background: var(--sidebar, #f2f2f7); padding: 1px 6px; border-radius: 5px; word-break: break-all; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  @media (max-width: 560px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; background: var(--sidebar, #f2f2f7); padding: 1px 6px; border-radius: 5px; word-break: break-all; }
   button {
-    padding: 7px 13px; border-radius: 9px; border: 1px solid var(--line-light, #d8d8de);
-    background: var(--sidebar, #f2f2f7); color: var(--ink, #1d1d1f); font: inherit; font-size: 12.5px; cursor: pointer;
+    padding: 6px 12px; border-radius: 9px; border: 1px solid var(--line-light, #d8d8de);
+    background: var(--sidebar, #f2f2f7); color: var(--ink, #1d1d1f); font: inherit; font-size: 12px; cursor: pointer;
   }
   button.primary { background: var(--accent, #007aff); border-color: var(--accent, #007aff); color: #fff; font-weight: 500; }
   button.jump {
@@ -65,38 +62,22 @@
     border-color: color-mix(in srgb, var(--accent, #007aff) 35%, transparent);
     color: var(--accent-ink, var(--accent, #007aff)); font-weight: 500;
   }
-  button.link-btn {
-    padding: 0; border: none; background: transparent; color: var(--accent-ink, var(--accent, #007aff));
-    font-size: 12px; text-decoration: underline; text-underline-offset: 2px;
-  }
+  button.link-btn { padding: 0; border: none; background: transparent; color: var(--accent-ink, var(--accent, #007aff)); font-size: 11.5px; text-decoration: underline; }
   button.danger { color: #ff3b30; }
-  button:disabled { opacity: .55; cursor: not-allowed; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
 
+  .switch { position: relative; width: 34px; height: 20px; border-radius: 999px; background: var(--line-light, #d1d1d6); border: none; padding: 0; flex-shrink: 0; }
+  .switch.on { background: var(--accent, #007aff); }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .switch.on::after { transform: translateX(14px); }
+
+  .chip { padding: 4px 10px; border-radius: 999px; font-size: 11.5px; border: 1px solid var(--line-light, #d8d8de); background: var(--card, #fff); color: var(--ink-sec, #6e6e73); cursor: pointer; }
+  .chip.on { background: var(--accent, #007aff); border-color: var(--accent, #007aff); color: #fff; font-weight: 500; }
+
+  .sub-box { padding: 12px 13px; border-radius: 11px; background: var(--surface, #fafafa); border: 1px solid var(--line-light, #e5e5ea); display: flex; flex-direction: column; gap: 10px; }
   .meta { font-size: 11.5px; color: var(--ink-sec, #6e6e73); }
-  .ok-hint { font-size: 11.5px; color: #248a3d; font-weight: 500; }
-  .tip { padding: 10px 12px; border-radius: 9px; background: var(--sidebar, #f2f2f7); font-size: 12px; color: var(--ink-sec, #6e6e73); line-height: 1.55; }
+  .ok { font-size: 12px; color: var(--ok-ink, #248a3d); }
   .err { padding: 9px 12px; border-radius: 9px; background: rgba(255,59,48,.08); border: 1px solid rgba(255,59,48,.24); font-size: 12px; color: #d70015; word-break: break-word; }
-
-  details.panel {
-    background: var(--card, #ffffff); border: 1px solid var(--line-light, #e5e5ea); border-radius: 13px; overflow: hidden;
-  }
-  details.panel > summary {
-    list-style: none; display: flex; align-items: center; gap: 7px;
-    padding: 11px 15px; font-size: 12.5px; font-weight: 500; color: var(--ink, #1d1d1f); cursor: pointer;
-    user-select: none;
-  }
-  details.panel > summary::-webkit-details-marker { display: none; }
-  details.panel > summary::before {
-    content: ""; width: 0; height: 0; flex-shrink: 0;
-    border-left: 5px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent;
-    opacity: .6; transform: rotate(0deg);
-  }
-  details.panel[open] > summary::before { transform: rotate(90deg); }
-  @media (prefers-reduced-motion: no-preference) {
-    details.panel > summary::before { transition: transform .18s ease; }
-  }
-  details.panel > summary .sum-meta { margin-left: auto; font-size: 11.5px; font-weight: 400; color: var(--ink-sec, #6e6e73); }
-  .details-body { padding: 14px 16px; border-top: 1px solid var(--line-light, #e5e5ea); display: flex; flex-direction: column; gap: 12px; }
 </style>
 </head>
 <body>
@@ -106,369 +87,357 @@
 (() => {
   const bridge = window.MirroPluginUI.createClient();
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-
   const APP_PASSWORDS_URL = 'https://myaccount.google.com/apppasswords';
   const TWO_STEP_URL = 'https://myaccount.google.com/signinoptions/two-step-verification';
+  const AVATAR_COLORS = ['#007AFF', '#34C759', '#FF9500', '#AF52DE', '#00A3A3', '#FF2D55'];
+  const FILE_TYPES = [
+    { id: 'pdf', label: 'PDF 文档' },
+    { id: 'doc', label: 'Word / Markdown / TXT' },
+    { id: 'sheet', label: 'Excel / CSV' },
+    { id: 'archive', label: 'ZIP / 压缩包' },
+    { id: 'code', label: '代码 / JSON' },
+    { id: 'other', label: '其他类型' },
+  ];
 
   const state = {
     status: null,
     busy: false,
     err: '',
-    openedGooglePage: false,
+    okMsg: '',
+    adding: false,
+    editingId: null,
     showPass: false,
+    draftLabel: '',
     draftEmail: '',
     draftPass: '',
+    draftQuery: '',
   };
 
   async function load(force = false) {
     try {
       state.err = '';
       state.status = await bridge.getStatus(force);
-      const ex = state.status?.extra || {};
-      if (!state.draftEmail && ex.account_email) {
-        state.draftEmail = ex.account_email;
-      }
+      const accs = (state.status && state.status.extra && state.status.extra.accounts) || [];
+      if (accs.length === 0) state.adding = true;
     } catch (e) {
       state.err = e.message || String(e);
     }
     render();
   }
 
-  function readOpts() {
-    const val = (id, fallback = '') => {
-      const el = document.getElementById(id);
-      return el ? String(el.value ?? '').trim() : fallback;
-    };
-    const ex = state.status?.extra || {};
-    return {
-      query: val('f-query', ex.query || ''),
-      max_messages: Number(val('f-max', String(ex.max_messages ?? 50)) || 50),
-      max_image_mb: Number(val('f-img-mb', String(ex.max_image_mb ?? 2)) || 2),
-      group_mode: val('f-group', ex.group_mode || 'by_label') || 'by_label',
-      proxy_url: val('f-proxy', ex.proxy_url || ''),
-    };
-  }
-
-  function cleanPassLen(raw) {
-    return String(raw ?? '').replace(/\s+/g, '').length;
+  async function savePolicyPatch(patch, toastMsg) {
+    state.busy = true; state.err = ''; render();
+    try {
+      state.status = await bridge.call('savePolicy', patch);
+      state.okMsg = toastMsg || '已保存策略';
+      bridge.toast(state.okMsg);
+    } catch (e) {
+      state.err = e.message || String(e);
+    } finally {
+      state.busy = false; render();
+    }
   }
 
   function render() {
     const root = document.getElementById('root');
     const st = state.status;
     if (!st) {
-      root.innerHTML = `<div class="card"><div class="card-bd">${state.err ? `<div class="err" role="alert">${esc(state.err)}</div>` : '<div class="meta" role="status">正在加载 Gmail 配置…</div>'}</div></div>`;
+      root.innerHTML = `<div class="card"><div class="card-bd">${state.err ? `<div class="err">${esc(state.err)}</div>` : '<div class="meta">正在加载 Gmail 配置…</div>'}</div></div>`;
       return;
     }
 
-    const r = st.readiness || { state: 'not_configured' };
     const ex = st.extra || {};
-    const isConnected = r.state === 'ready' && Boolean(ex.logged_in);
-    const dotCls = r.state === 'ready' ? 'ok' : r.state === 'error' ? 'err' : 'warn';
-    const badgeLabel = r.state === 'ready' ? '已连接' : r.state === 'error' ? '连接异常' : '未连接';
-    const passDigits = cleanPassLen(state.draftPass);
-    const step1Done = Boolean((state.draftEmail || '').includes('@'));
-    const step2Done = state.openedGooglePage || passDigits >= 16 || Boolean(ex.has_app_password);
-    const step3Done = isConnected || passDigits >= 16;
+    const accounts = Array.isArray(ex.accounts) ? ex.accounts : [];
+    const enabledCount = accounts.filter(a => a.enabled).length;
+    const downloadFiles = ex.download_files !== false;
+    const maxFileMb = Number(ex.max_file_mb || 10);
+    const maxImageMb = Number(ex.max_image_mb || 2);
+    const maxMessages = Number(ex.max_messages || 50);
+    const selectedTypes = new Set(Array.isArray(ex.file_types) && ex.file_types.length ? ex.file_types : FILE_TYPES.map(t => t.id));
+    const groupMode = ex.group_mode || 'by_account_label';
 
-    const mainCard = isConnected
-      ? `
-        <section class="card" aria-labelledby="gmail-conn-hd">
-          <div class="card-hd">
-            <div class="row">
-              <strong id="gmail-conn-hd">Gmail 邮箱</strong>
-              <span class="pill"><span class="dot ${dotCls}"></span>${esc(badgeLabel)} · ${esc(ex.account_email)}</span>
-            </div>
-            <div class="row">
-              <button type="button" id="btn-test" ${state.busy ? 'disabled' : ''}>${state.busy ? '检测中…' : '检测连接'}</button>
-              <button type="button" id="btn-reset" ${state.busy ? 'disabled' : ''}>重置游标</button>
-              <button type="button" id="btn-logout" class="danger" ${state.busy ? 'disabled' : ''}>退出账号</button>
-            </div>
+    const addFormHtml = state.adding ? `
+      <form id="acc-form" class="add-box" novalidate>
+        <div class="row" style="justify-content:space-between;">
+          <strong>${state.editingId ? '编辑 Gmail 账号' : '添加 Gmail 账号（免 JSON · 16 位应用专用密码）'}</strong>
+          <div class="row">
+            <button type="button" id="btn-open-apppwd" class="jump">前往 Google 生成专用密码 ↗</button>
+            <button type="button" id="btn-open-2fa" class="link-btn">先开两步验证 ↗</button>
           </div>
-          <div class="card-bd">
-            <div class="meta" role="status">
-              ${esc(r.message || '')}${ex.last_sync_at ? ' · 上次同步 ' + esc(ex.last_sync_at.slice(0, 16).replace('T', ' ')) : ''}
-            </div>
-            ${state.err ? `<div class="err" role="alert">${esc(state.err)}</div>` : ''}
-            <div class="tip">
-              <strong>省空间只读同步：</strong>不把未读邮件标为已读；只保留邮件文本正文与 <b>≤ ${esc(ex.max_image_mb ?? 2)} MB</b> 的小图；大图与 PDF / Office / ZIP 等文件附件<b>绝不下载到本地</b>，保留文件名与原始 Gmail 链接。
-            </div>
-          </div>
-        </section>
-      `
-      : `
-        <section class="card" aria-labelledby="gmail-setup-hd">
-          <div class="card-hd">
-            <div class="row">
-              <strong id="gmail-setup-hd">3 步快速连接 Gmail</strong>
-              <span class="pill"><span class="dot ${dotCls}"></span>${esc(badgeLabel)}</span>
-            </div>
-            <span class="meta">免 JSON · 永不过期 · 全程只读</span>
-          </div>
-          <form id="gmail-connect-form" class="card-bd" novalidate>
-            ${state.err ? `<div class="err" role="alert">${esc(state.err)}</div>` : ''}
-            <ol class="step-list">
-              <li class="step ${step1Done ? 'done' : ''}">
-                <span class="step-num" aria-hidden="true">${step1Done ? '✓' : '1'}</span>
-                <div class="step-body">
-                  <label for="f-email" class="step-title">输入你的 Gmail 邮箱</label>
-                  <input
-                    id="f-email"
-                    name="account_email"
-                    type="email"
-                    autocomplete="email"
-                    autocorrect="off"
-                    autocapitalize="none"
-                    spellcheck="false"
-                    enterkeyhint="next"
-                    required
-                    value="${esc(state.draftEmail)}"
-                    placeholder="yourname@gmail.com"
-                  />
-                </div>
-              </li>
-
-              <li class="step ${step2Done ? 'done' : ''}">
-                <span class="step-num" aria-hidden="true">${step2Done ? '✓' : '2'}</span>
-                <div class="step-body">
-                  <div class="step-title">一键跳转 Google 获取 16 位专用密码</div>
-                  <div class="row">
-                    <button type="button" id="btn-open-apppwd" class="jump">前往 Google 生成专用密码 ↗</button>
-                  </div>
-                  <div class="step-desc">
-                    在打开的 Google 页面中，应用名称填 <code>Mirro</code> → 点 <b>创建</b> → 复制弹出的 16 位密码即可。
-                  </div>
-                  <div class="step-desc">
-                    提示「此设置不适用」？
-                    <button type="button" id="btn-open-2fa" class="link-btn">点此先开启 Google 两步验证 ↗</button>
-                    （仅需开启一次）
-                  </div>
-                </div>
-              </li>
-
-              <li class="step ${step3Done ? 'done' : ''}">
-                <span class="step-num" aria-hidden="true">${step3Done ? '✓' : '3'}</span>
-                <div class="step-body">
-                  <label for="f-app-pass" class="step-title">粘贴 16 位专用密码并连接</label>
-                  <div class="input-wrap">
-                    <input
-                      id="f-app-pass"
-                      name="app_password"
-                      type="${state.showPass ? 'text' : 'password'}"
-                      autocomplete="current-password"
-                      autocorrect="off"
-                      autocapitalize="none"
-                      spellcheck="false"
-                      enterkeyhint="done"
-                      value="${esc(state.draftPass)}"
-                      placeholder="${ex.has_app_password ? '已保存，留空保持不变' : '粘贴 Google 生成的 16 位密码（自动去空格）'}"
-                      aria-describedby="pass-hint"
-                    />
-                    <button
-                      type="button"
-                      id="btn-toggle-pass"
-                      class="toggle-vis"
-                      aria-pressed="${state.showPass ? 'true' : 'false'}"
-                      aria-label="${state.showPass ? '隐藏密码' : '显示密码'}"
-                    >${state.showPass ? '隐藏' : '显示'}</button>
-                  </div>
-                  <div id="pass-hint" class="${passDigits >= 16 ? 'ok-hint' : 'meta'}">
-                    ${passDigits >= 16 ? '✓ 已识别 16 位专用密码，按回车或点击下方按钮立即连接' : '安全保存在 Mirro 本机隔离凭据中，绝不上传或写入明文数据库'}
-                  </div>
-                </div>
-              </li>
-            </ol>
-
-            <div class="row" style="padding-top:2px;">
-              <button type="submit" id="btn-connect" class="primary" ${state.busy ? 'disabled' : ''}>
-                ${state.busy ? '正在连接 Gmail…' : '立即连接 Gmail'}
-              </button>
-              ${ex.detected_proxy ? `<span class="meta">已自动识别代理 ${esc(ex.detected_proxy)}</span>` : ''}
-            </div>
-          </form>
-        </section>
-      `;
-
-    const policyPanel = `
-      <details class="panel" ${isConnected ? 'open' : ''}>
-        <summary>
-          <span>抓取范围与省空间策略</span>
-          <span class="sum-meta">小图 ≤ ${esc(ex.max_image_mb ?? 2)} MB · 单次 ${esc(ex.max_messages ?? 50)} 封 · 文件不下载</span>
-        </summary>
-        <div class="details-body">
+        </div>
+        <div class="meta">在 Google 页面应用名称填 <code>Mirro</code> → 点 <b>创建</b> → 复制 16 位密码粘贴到下方即可，全程只读永不过期。</div>
+        <div class="grid3">
           <div class="field">
-            <label for="f-query">Gmail 检索条件（与 Gmail 网页搜索框语法一致）</label>
-            <input id="f-query" name="query" autocorrect="off" autocapitalize="none" spellcheck="false" value="${esc(ex.query || '')}" placeholder="in:inbox -category:promotions -category:social" />
-            <div class="meta">默认抓取收件箱且排除推广与社交；也可改为 <code>in:inbox</code> 或指定 <code>label:work</code>。</div>
+            <label for="f-label">账号别称（用于信号流区分）</label>
+            <input id="f-label" value="${esc(state.draftLabel)}" placeholder="如：工作邮箱 / 个人生活" />
           </div>
+          <div class="field">
+            <label for="f-email">Gmail 邮箱地址 *</label>
+            <input id="f-email" type="email" value="${esc(state.draftEmail)}" placeholder="yourname@gmail.com" />
+          </div>
+          <div class="field">
+            <label for="f-pass">16 位应用专用密码 ${state.editingId ? '（留空不变）' : '*'}</label>
+            <div class="input-wrap">
+              <input id="f-pass" class="mono" type="${state.showPass ? 'text' : 'password'}" value="${esc(state.draftPass)}" placeholder="xxxx xxxx xxxx xxxx" />
+              <button type="button" id="btn-vis" class="toggle-vis">${state.showPass ? '隐藏' : '显示'}</button>
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <label for="f-acc-query">该账号独立 Gmail 检索规则（留空使用全局默认）</label>
+          <input id="f-acc-query" class="mono" value="${esc(state.draftQuery)}" placeholder="${esc(ex.query || 'in:inbox -category:promotions -category:social')}" />
+        </div>
+        <div class="row" style="justify-content:flex-end;">
+          ${accounts.length > 0 ? `<button type="button" id="btn-cancel-add">取消</button>` : ''}
+          <button type="submit" class="primary" ${state.busy ? 'disabled' : ''}>${state.busy ? '正在连接验证…' : '测试连接并保存'}</button>
+        </div>
+      </form>
+    ` : '';
+
+    root.innerHTML = `
+      ${state.err ? `<div class="err">${esc(state.err)}</div>` : ''}
+
+      <section class="card">
+        <div class="card-hd">
+          <div class="row">
+            <strong>已连接的 Gmail 邮箱 (${accounts.length})</strong>
+            <span class="pill">已启用 ${enabledCount}/${accounts.length}</span>
+            ${ex.detected_proxy ? `<span class="pill">代理 ${esc(ex.detected_proxy)}</span>` : ''}
+          </div>
+          <div class="row">
+            <button type="button" id="btn-add-acc" class="primary" ${state.busy ? 'disabled' : ''}>${state.adding && !state.editingId ? '收起表单' : '＋ 添加 Gmail 邮箱'}</button>
+          </div>
+        </div>
+
+        ${addFormHtml}
+
+        ${accounts.length ? `
+          <div class="acc-list">
+            ${accounts.map((acc, idx) => {
+              const color = AVATAR_COLORS[idx % AVATAR_COLORS.length];
+              const dotCls = acc.state === 'ready' ? 'ok' : acc.state === 'error' ? 'err' : 'warn';
+              return `<div class="acc-item">
+                <div class="acc-top">
+                  <div class="acc-info">
+                    <span class="avatar" style="background:${color}">${esc((acc.label || acc.email).slice(0, 1).toUpperCase())}</span>
+                    <div style="min-width:0;">
+                      <div class="row" style="gap:6px;">
+                        <span class="acc-title">${esc(acc.label)}</span>
+                        <span class="acc-email">${esc(acc.email)}</span>
+                        <span class="pill"><span class="dot ${dotCls}"></span>${acc.enabled ? (acc.messages_total != null ? '已连接 · ' + acc.messages_total + ' 封' : (acc.state === 'ready' ? '已连接' : '需检查')) : '已暂停'}</span>
+                      </div>
+                      <div class="meta" style="margin-top:2px;">
+                        规则：<code>${esc(acc.query || ex.query || '')}</code>${acc.last_sync_at ? ' · 上次同步 ' + esc(acc.last_sync_at.slice(0, 16).replace('T', ' ')) : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="row">
+                    <button type="button" data-test="${esc(acc.id)}" ${state.busy ? 'disabled' : ''}>检测</button>
+                    <button type="button" data-edit="${esc(acc.id)}" ${state.busy ? 'disabled' : ''}>编辑</button>
+                    <button type="button" data-reset="${esc(acc.id)}" ${state.busy ? 'disabled' : ''}>重置游标</button>
+                    <button type="button" class="switch ${acc.enabled ? 'on' : ''}" data-toggle="${esc(acc.id)}" aria-label="切换启用" ${state.busy ? 'disabled' : ''}></button>
+                    <button type="button" class="danger" data-del="${esc(acc.id)}" ${state.busy ? 'disabled' : ''}>移除</button>
+                  </div>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        ` : `<div class="card-bd"><div class="meta">尚未添加任何 Gmail 邮箱，请在上方填写邮箱与 16 位应用专用密码开始。</div></div>`}
+      </section>
+
+      <section class="card">
+        <div class="card-hd">
+          <strong>📎 附件下载与多账号分组策略</strong>
+          <span class="meta">${downloadFiles ? '文件自动下载 ≤ ' + maxFileMb + ' MB' : '文件不自动下载'} · 小图 ≤ ${maxImageMb} MB</span>
+        </div>
+        <div class="card-bd">
+          <div class="sub-box">
+            <div class="row" style="justify-content:space-between;">
+              <div>
+                <div style="font-weight:600;font-size:12.5px;">自动下载邮件文件附件（PDF / Excel / Word / 压缩包等）</div>
+                <div class="meta">走 IMAP 只读 BODY.PEEK 去重入库；超出阈值的大文件绝不自动拉取，可在信号流卡片中按需一键下载或跳原邮件。</div>
+              </div>
+              <button type="button" id="sw-dl-files" class="switch ${downloadFiles ? 'on' : ''}" aria-label="切换附件下载" ${state.busy ? 'disabled' : ''}></button>
+            </div>
+            ${downloadFiles ? `
+              <div class="grid2" style="padding-top:8px;border-top:1px dashed var(--line-light,#e5e5ea);">
+                <div class="field">
+                  <label for="f-file-mb">单文件自动下载上限（MB，推荐 10 MB）</label>
+                  <input id="f-file-mb" type="number" min="1" max="50" step="1" value="${esc(maxFileMb)}" />
+                </div>
+                <div class="field">
+                  <label>允许自动下载的文件类型</label>
+                  <div class="row" style="gap:6px;">
+                    ${FILE_TYPES.map(t => `<button type="button" class="chip ${selectedTypes.has(t.id) ? 'on' : ''}" data-ftype="${t.id}">${selectedTypes.has(t.id) ? '✓ ' : ''}${t.label}</button>`).join('')}
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
           <div class="grid2">
             <div class="field">
-              <label for="f-img-mb">小图自动下载阈值（MB）</label>
-              <input id="f-img-mb" name="max_image_mb" type="number" step="0.5" min="0.1" max="10" value="${esc(ex.max_image_mb ?? 2)}" />
-            </div>
-            <div class="field">
-              <label for="f-max">单次最多抓取邮件数</label>
-              <input id="f-max" name="max_messages" type="number" min="5" max="300" value="${esc(ex.max_messages ?? 50)}" />
-            </div>
-          </div>
-          <div class="grid2">
-            <div class="field">
-              <label for="f-group">信号流分组方式</label>
-              <select id="f-group" name="group_mode">
-                <option value="by_label" ${ex.group_mode !== 'by_sender' ? 'selected' : ''}>按 Gmail 标签分组（推荐）</option>
-                <option value="by_sender" ${ex.group_mode === 'by_sender' ? 'selected' : ''}>按发件人分组</option>
+              <label for="f-group">多账号信号流分组方式</label>
+              <select id="f-group">
+                <option value="by_account_label" ${groupMode === 'by_account_label' || groupMode === 'by_label' ? 'selected' : ''}>按「账号别称 · 标签」分组（推荐）</option>
+                <option value="by_account" ${groupMode === 'by_account' ? 'selected' : ''}>按账号聚合（每个邮箱 1 个频道）</option>
+                <option value="by_sender" ${groupMode === 'by_sender' ? 'selected' : ''}>按发件人分组</option>
               </select>
             </div>
             <div class="field">
-              <label for="f-proxy">代理地址（留空自动探测系统代理）</label>
-              <input id="f-proxy" name="proxy_url" autocorrect="off" autocapitalize="none" spellcheck="false" value="${esc(ex.proxy_url || '')}" placeholder="${ex.detected_proxy ? '已自动探测 ' + esc(ex.detected_proxy) : '留空自动探测（支持 http:// 或 socks5://）'}" />
+              <label for="f-img-mb">内嵌/附件图片自动下载上限（MB）</label>
+              <input id="f-img-mb" type="number" step="0.5" min="0.1" max="10" value="${esc(maxImageMb)}" />
             </div>
           </div>
+
+          <div class="grid2">
+            <div class="field">
+              <label for="f-max">单次每账号最多抓取邮件数</label>
+              <input id="f-max" type="number" min="5" max="300" value="${esc(maxMessages)}" />
+            </div>
+            <div class="field">
+              <label for="f-proxy">代理地址（留空自动探测系统代理）</label>
+              <input id="f-proxy" class="mono" value="${esc(ex.proxy_url || '')}" placeholder="${ex.detected_proxy ? '已自动探测 ' + esc(ex.detected_proxy) : 'http://127.0.0.1:7897'}" />
+            </div>
+          </div>
+
           <div class="row">
-            <button type="button" id="btn-save-opts" ${state.busy ? 'disabled' : ''}>保存抓取策略</button>
+            <button type="button" id="btn-save-policy" class="primary" ${state.busy ? 'disabled' : ''}>保存策略设置</button>
+            ${state.okMsg ? `<span class="ok">${esc(state.okMsg)}</span>` : ''}
           </div>
         </div>
-      </details>
+      </section>
     `;
 
-    root.innerHTML = mainCard + policyPanel;
-
-    const emailInput = document.getElementById('f-email');
-    const passInput = document.getElementById('f-app-pass');
-
-    emailInput?.addEventListener('input', e => {
-      state.draftEmail = e.target.value;
-      emailInput.removeAttribute('aria-invalid');
-      if (state.err) { state.err = ''; const errEl = root.querySelector('.err'); if (errEl) errEl.remove(); }
-    });
-
-    passInput?.addEventListener('input', e => {
-      state.draftPass = e.target.value;
-      passInput.removeAttribute('aria-invalid');
-      if (state.err) { state.err = ''; const errEl = root.querySelector('.err'); if (errEl) errEl.remove(); }
-      const hint = document.getElementById('pass-hint');
-      if (hint) {
-        const len = cleanPassLen(state.draftPass);
-        hint.className = len >= 16 ? 'ok-hint' : 'meta';
-        hint.textContent = len >= 16
-          ? '✓ 已识别 16 位专用密码，按回车或点击下方按钮立即连接'
-          : '安全保存在 Mirro 本机隔离凭据中，绝不上传或写入明文数据库';
-      }
-    });
-
-    document.getElementById('btn-toggle-pass')?.addEventListener('click', () => {
-      state.showPass = !state.showPass;
-      render();
-      document.getElementById('f-app-pass')?.focus();
-    });
-
-    document.getElementById('btn-open-apppwd')?.addEventListener('click', async () => {
-      state.openedGooglePage = true;
-      try {
-        await bridge.openExternal(APP_PASSWORDS_URL);
-        bridge.toast('已打开 Google 应用专用密码页，创建并复制 16 位密码后粘贴回来即可');
-      } catch (e) {
-        state.err = e.message || String(e);
+    root.querySelector('#btn-add-acc')?.addEventListener('click', () => {
+      if (state.adding && !state.editingId) {
+        state.adding = false;
+      } else {
+        state.adding = true;
+        state.editingId = null;
+        state.draftLabel = '';
+        state.draftEmail = '';
+        state.draftPass = '';
+        state.draftQuery = '';
       }
       render();
-      document.getElementById('f-app-pass')?.focus();
     });
-
-    document.getElementById('btn-open-2fa')?.addEventListener('click', async () => {
-      try {
-        await bridge.openExternal(TWO_STEP_URL);
-        bridge.toast('已打开 Google 两步验证设置页');
-      } catch (e) {
-        state.err = e.message || String(e);
-        render();
-      }
+    root.querySelector('#btn-cancel-add')?.addEventListener('click', () => {
+      state.adding = false; state.editingId = null; render();
     });
+    root.querySelector('#btn-open-apppwd')?.addEventListener('click', () => bridge.openExternal(APP_PASSWORDS_URL));
+    root.querySelector('#btn-open-2fa')?.addEventListener('click', () => bridge.openExternal(TWO_STEP_URL));
+    root.querySelector('#btn-vis')?.addEventListener('click', () => { state.showPass = !state.showPass; render(); });
+    root.querySelector('#f-label')?.addEventListener('input', e => { state.draftLabel = e.target.value; });
+    root.querySelector('#f-email')?.addEventListener('input', e => { state.draftEmail = e.target.value; });
+    root.querySelector('#f-pass')?.addEventListener('input', e => { state.draftPass = e.target.value; });
+    root.querySelector('#f-acc-query')?.addEventListener('input', e => { state.draftQuery = e.target.value; });
 
-    document.getElementById('gmail-connect-form')?.addEventListener('submit', async e => {
-      e.preventDefault();
-      if (state.busy) return;
-      const email = state.draftEmail.trim();
-      const pass = state.draftPass.trim();
-      if (!email || !email.includes('@')) {
-        state.err = '请先输入有效的 Gmail 邮箱地址（例如 yourname@gmail.com）';
-        render();
-        const el = document.getElementById('f-email');
-        el?.setAttribute('aria-invalid', 'true');
-        el?.focus();
-        return;
-      }
-      if (!pass && !ex.has_app_password) {
-        state.err = '请先点击第 2 步获取 16 位 Google 应用专用密码并粘贴到第 3 步输入框';
-        render();
-        const el = document.getElementById('f-app-pass');
-        el?.setAttribute('aria-invalid', 'true');
-        el?.focus();
-        return;
-      }
-
-      state.busy = true; state.err = ''; render();
+    root.querySelector('#acc-form')?.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      state.busy = true; state.err = ''; state.okMsg = ''; render();
       try {
-        state.status = await bridge.call('saveSettings', {
-          ...readOpts(),
-          account_email: email,
-          app_password: pass,
+        state.status = await bridge.call('saveAccount', {
+          id: state.editingId || undefined,
+          label: state.draftLabel.trim(),
+          email: state.draftEmail.trim(),
+          app_password: state.draftPass.trim() || undefined,
+          query: state.draftQuery.trim() || undefined,
           test_after_save: true,
         });
-        if (state.status?.readiness?.state === 'ready') {
-          state.draftPass = '';
-          bridge.toast('Gmail 连接成功，现在可以点击采集了');
-        } else {
-          state.err = state.status?.readiness?.message || '连接失败，请核对邮箱与 16 位专用密码';
-        }
-      } catch (err) {
-        state.err = err.message || String(err);
+        state.adding = false;
+        state.editingId = null;
+        state.draftPass = '';
+        state.okMsg = 'Gmail 账号连接成功并已保存';
+        bridge.toast(state.okMsg);
+      } catch (e) {
+        state.err = e.message || String(e);
       } finally {
-        state.busy = false;
-        render();
+        state.busy = false; render();
       }
     });
 
-    document.getElementById('btn-save-opts')?.addEventListener('click', async () => {
-      state.busy = true; state.err = ''; render();
-      try {
-        state.status = await bridge.call('saveSettings', readOpts());
-        bridge.toast('已保存抓取策略');
-      } catch (e) { state.err = e.message || String(e); }
-      finally { state.busy = false; render(); }
-    });
+    root.querySelectorAll('[data-edit]').forEach(btn => btn.addEventListener('click', () => {
+      const acc = accounts.find(a => a.id === btn.dataset.edit);
+      if (!acc) return;
+      state.adding = true;
+      state.editingId = acc.id;
+      state.draftLabel = acc.label || '';
+      state.draftEmail = acc.email || '';
+      state.draftPass = '';
+      state.draftQuery = acc.query || '';
+      render();
+    }));
 
-    document.getElementById('btn-test')?.addEventListener('click', async () => {
+    root.querySelectorAll('[data-test]').forEach(btn => btn.addEventListener('click', async () => {
       state.busy = true; state.err = ''; render();
       try {
-        state.status = await bridge.call('testConnection', {});
-        if (state.status?.readiness?.state === 'ready') bridge.toast('Gmail 连接正常');
-        else state.err = state.status?.readiness?.message || '连接异常';
-      } catch (e) { state.err = e.message || String(e); }
-      finally { state.busy = false; render(); }
-    });
-
-    document.getElementById('btn-logout')?.addEventListener('click', async () => {
-      state.busy = true; state.err = ''; render();
-      try {
-        state.status = await bridge.call('logout', {});
-        state.draftPass = '';
-        state.openedGooglePage = false;
-        bridge.toast('已退出 Gmail 账号');
-      } catch (e) { state.err = e.message || String(e); }
-      finally { state.busy = false; render(); }
-    });
-
-    document.getElementById('btn-reset')?.addEventListener('click', async () => {
-      state.busy = true; state.err = ''; render();
-      try {
-        const res = await bridge.call('resetCursor', {});
-        bridge.toast(res.message || '已重置游标');
+        const res = await bridge.call('testAccount', { id: btn.dataset.test });
+        state.okMsg = `✓ ${res.email} 连通正常（共 ${res.messages_total} 封邮件）`;
+        bridge.toast(state.okMsg);
         await load(false);
-      } catch (e) { state.err = e.message || String(e); state.busy = false; render(); }
+      } catch (e) {
+        state.err = e.message || String(e);
+      } finally {
+        state.busy = false; render();
+      }
+    }));
+
+    root.querySelectorAll('[data-reset]').forEach(btn => btn.addEventListener('click', async () => {
+      try {
+        const res = await bridge.call('resetCursor', { id: btn.dataset.reset });
+        bridge.toast((res && res.message) || '已重置同步游标');
+        await load(false);
+      } catch (e) { state.err = e.message || String(e); render(); }
+    }));
+
+    root.querySelectorAll('[data-toggle]').forEach(btn => btn.addEventListener('click', async () => {
+      const acc = accounts.find(a => a.id === btn.dataset.toggle);
+      if (!acc) return;
+      state.busy = true; state.err = ''; render();
+      try {
+        state.status = await bridge.call('toggleAccount', { id: acc.id, enabled: !acc.enabled });
+        bridge.toast(`${acc.label} 已${!acc.enabled ? '启用同步' : '暂停同步'}`);
+      } catch (e) { state.err = e.message || String(e); }
+      finally { state.busy = false; render(); }
+    }));
+
+    root.querySelectorAll('[data-del]').forEach(btn => btn.addEventListener('click', async () => {
+      state.busy = true; state.err = ''; render();
+      try {
+        state.status = await bridge.call('removeAccount', { id: btn.dataset.del });
+        bridge.toast('已移除该 Gmail 账号并清理隔离凭据');
+      } catch (e) { state.err = e.message || String(e); }
+      finally { state.busy = false; render(); }
+    }));
+
+    root.querySelector('#sw-dl-files')?.addEventListener('click', () =>
+      savePolicyPatch({ download_files: !downloadFiles }, !downloadFiles ? '已开启邮件文件自动下载' : '已关闭邮件文件自动下载'));
+
+    root.querySelectorAll('[data-ftype]').forEach(btn => btn.addEventListener('click', () => {
+      const next = new Set(selectedTypes);
+      const id = btn.dataset.ftype;
+      if (next.has(id)) {
+        if (next.size > 1) next.delete(id);
+      } else {
+        next.add(id);
+      }
+      savePolicyPatch({ file_types: [...next] }, '已更新允许下载的文件类型');
+    }));
+
+    root.querySelector('#btn-save-policy')?.addEventListener('click', () => {
+      const fMb = root.querySelector('#f-file-mb');
+      savePolicyPatch({
+        ...(fMb ? { max_file_mb: Number(fMb.value || 10) } : {}),
+        max_image_mb: Number(root.querySelector('#f-img-mb').value || 2),
+        max_messages: Number(root.querySelector('#f-max').value || 50),
+        group_mode: root.querySelector('#f-group').value,
+        proxy_url: root.querySelector('#f-proxy').value.trim(),
+      }, '已保存附件下载与多账号分组策略');
     });
   }
 
-  void load(false);
+  load(false);
 })();
 </script>
 </body>

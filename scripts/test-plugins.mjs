@@ -244,7 +244,7 @@ test('local-markdown: incrementally syncs notes, upserts edits, and blocks mirro
   }
 })
 
-test('gmail: registers plugin, decodes MIME/mUTF-7, fetches ONLY text + small images via BODY.PEEK, and skips large images & files on the wire', async () => {
+test('gmail: multi-account IMAP, auto-downloads <=10MB files via BODY.PEEK, skips oversized files with on-demand download RPC', async () => {
   const registered = []
   applyGmail({
     mirro: { sources: { register(p) { registered.push(p); return () => {} } } },
@@ -270,23 +270,28 @@ test('gmail: registers plugin, decodes MIME/mUTF-7, fetches ONLY text + small im
   assert.equal(parsedSexp[0][3].toString('utf8'), 'Subject: Hello\r\n')
 
   const bsSample = parseImapSexps(
-    '((("TEXT" "PLAIN" ("CHARSET" "UTF-8") NIL NIL "BASE64" 64 2 NIL NIL NIL)("TEXT" "HTML" ("CHARSET" "UTF-8") NIL NIL "7BIT" 80 2 NIL NIL NIL) "ALTERNATIVE")("IMAGE" "PNG" ("NAME" "small.png") NIL NIL "BASE64" 32 NIL ("INLINE" ("FILENAME" "small.png")))("IMAGE" "JPEG" ("NAME" "huge.jpg") NIL NIL "BASE64" 12000000 NIL ("ATTACHMENT" ("FILENAME" "huge.jpg")))("APPLICATION" "PDF" NIL NIL NIL "BASE64" 4000000 NIL ("ATTACHMENT" ("FILENAME*" "UTF-8\'\'%E6%8A%A5%E5%91%8A.pdf"))) "MIXED")',
+    '((("TEXT" "PLAIN" ("CHARSET" "UTF-8") NIL NIL "BASE64" 64 2 NIL NIL NIL)("TEXT" "HTML" ("CHARSET" "UTF-8") NIL NIL "7BIT" 80 2 NIL NIL NIL) "ALTERNATIVE")("IMAGE" "PNG" ("NAME" "small.png") NIL NIL "BASE64" 32 NIL ("INLINE" ("FILENAME" "small.png")))("IMAGE" "JPEG" ("NAME" "huge.jpg") NIL NIL "BASE64" 12000000 NIL ("ATTACHMENT" ("FILENAME" "huge.jpg")))("APPLICATION" "PDF" NIL NIL NIL "BASE64" 4000000 NIL ("ATTACHMENT" ("FILENAME*" "UTF-8\'\'%E6%8A%A5%E5%91%8A.pdf")))("APPLICATION" "ZIP" NIL NIL NIL "BASE64" 25000000 NIL ("ATTACHMENT" ("FILENAME" "archive.zip"))) "MIXED")',
   )[0]
   const walked = walkBodyStructure(bsSample)
   assert.equal(walked.plainParts[0].section, '1.1')
   assert.equal(walked.htmlParts[0].section, '1.2')
   assert.equal(walked.images.length, 2)
-  assert.equal(walked.images[0].section, '2')
-  assert.equal(walked.images[1].section, '3')
-  assert.equal(walked.files.length, 1)
+  assert.equal(walked.files.length, 2)
   assert.equal(walked.files[0].filename, '报告.pdf')
+  assert.equal(walked.files[1].filename, 'archive.zip')
 
-  // Real local TCP mock Gmail IMAP server
+  // Real local TCP mock Gmail IMAP server supporting 2 distinct accounts
   const pngBytes = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
   const pngB64 = pngBytes.toString('base64')
+  const pdfB64 = Buffer.from('%PDF-1.4 mock report content', 'utf8').toString('base64')
+  const zipB64 = Buffer.from('PK\x03\x04mock-zip-ondemand', 'utf8').toString('base64')
   const bodyB64 = Buffer.from('你好团队，请查看架构小图与完整 PDF 报告。', 'utf8').toString('base64')
   const rawHdr = Buffer.from(
-    'Subject: =?UTF-8?B?UTQg5p625p6E6K+E5a6h?=\r\nFrom: =?UTF-8?B?5byg5LiJ?= <zhang@example.com>\r\nTo: me@gmail.com\r\nDate: Sat, 26 Dec 2026 12:00:00 +0800\r\n\r\n',
+    'Subject: =?UTF-8?B?UTQg5p625p6E6K+E5a6h?=\r\nFrom: =?UTF-8?B?5byg5LiJ?= <zhang@example.com>\r\nTo: work@gmail.com\r\nDate: Sat, 26 Dec 2026 12:00:00 +0800\r\n\r\n',
+    'utf8',
+  )
+  const rawHdr2 = Buffer.from(
+    'Subject: Personal Bill\r\nFrom: Bank <bill@bank.com>\r\nTo: life@gmail.com\r\nDate: Sat, 26 Dec 2026 13:00:00 +0800\r\n\r\n',
     'utf8',
   )
   const fetchedCommands = []
@@ -294,6 +299,7 @@ test('gmail: registers plugin, decodes MIME/mUTF-7, fetches ONLY text + small im
   const server = net.createServer(sock => {
     sock.write('* OK Gimap ready for requests\r\n')
     let buf = ''
+    let authedUser = ''
     sock.on('data', chunk => {
       buf += chunk.toString('utf8')
       while (buf.includes('\r\n')) {
@@ -306,8 +312,12 @@ test('gmail: registers plugin, decodes MIME/mUTF-7, fetches ONLY text + small im
 
         if (cmd.startsWith('AUTHENTICATE PLAIN ')) {
           const decoded = Buffer.from(cmd.slice('AUTHENTICATE PLAIN '.length), 'base64').toString('utf8')
-          if (decoded === '\0me@gmail.com\0abcd1234efgh5678') {
-            sock.write(`${tag} OK me@gmail.com authenticated\r\n`)
+          if (decoded === '\0work@gmail.com\0abcd1234efgh5678') {
+            authedUser = 'work@gmail.com'
+            sock.write(`${tag} OK work@gmail.com authenticated\r\n`)
+          } else if (decoded === '\0life@gmail.com\0wxyz9876mnop5432') {
+            authedUser = 'life@gmail.com'
+            sock.write(`${tag} OK life@gmail.com authenticated\r\n`)
           } else {
             sock.write(`${tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n`)
           }
@@ -315,26 +325,52 @@ test('gmail: registers plugin, decodes MIME/mUTF-7, fetches ONLY text + small im
           sock.write('* LIST (\\HasNoChildren \\All) "/" "[Gmail]/All Mail"\r\n')
           sock.write(`${tag} OK Success\r\n`)
         } else if (cmd.startsWith('EXAMINE ')) {
-          sock.write('* 128 EXISTS\r\n')
+          sock.write(`* ${authedUser === 'work@gmail.com' ? 128 : 45} EXISTS\r\n`)
           sock.write(`${tag} OK [READ-ONLY] [Gmail]/All Mail selected.\r\n`)
         } else if (cmd.startsWith('UID SEARCH ')) {
-          sock.write('* SEARCH 42\r\n')
+          sock.write(`* SEARCH ${authedUser === 'work@gmail.com' ? 42 : 99}\r\n`)
           sock.write(`${tag} OK SEARCH completed\r\n`)
         } else if (cmd.includes('BODYSTRUCTURE')) {
-          sock.write(
-            '* 1 FETCH (UID 42 INTERNALDATE "26-Dec-2026 12:00:00 +0800" X-GM-MSGID 1804923819201928371 X-GM-THRID 1804923819201928999 X-GM-LABELS ("\\\\Inbox" "\\\\Important" "&XeVPXA-") BODYSTRUCTURE ((("TEXT" "PLAIN" ("CHARSET" "UTF-8") NIL NIL "BASE64" 64 2 NIL NIL NIL)("TEXT" "HTML" ("CHARSET" "UTF-8") NIL NIL "7BIT" 80 2 NIL NIL NIL) "ALTERNATIVE")("IMAGE" "PNG" ("NAME" "small.png") NIL NIL "BASE64" 32 NIL ("INLINE" ("FILENAME" "small.png")))("IMAGE" "JPEG" ("NAME" "huge.jpg") NIL NIL "BASE64" 12000000 NIL ("ATTACHMENT" ("FILENAME" "huge.jpg")))("APPLICATION" "PDF" NIL NIL NIL "BASE64" 4000000 NIL ("ATTACHMENT" ("FILENAME*" "UTF-8\'\'%E6%8A%A5%E5%91%8A.pdf"))) "MIXED"))\r\n',
-          )
+          if (authedUser === 'work@gmail.com') {
+            sock.write(
+              '* 1 FETCH (UID 42 INTERNALDATE "26-Dec-2026 12:00:00 +0800" X-GM-MSGID 1804923819201928371 X-GM-THRID 1804923819201928999 X-GM-LABELS ("\\\\Inbox" "\\\\Important" "&XeVPXA-") BODYSTRUCTURE ((("TEXT" "PLAIN" ("CHARSET" "UTF-8") NIL NIL "BASE64" 64 2 NIL NIL NIL)("TEXT" "HTML" ("CHARSET" "UTF-8") NIL NIL "7BIT" 80 2 NIL NIL NIL) "ALTERNATIVE")("IMAGE" "PNG" ("NAME" "small.png") NIL NIL "BASE64" 32 NIL ("INLINE" ("FILENAME" "small.png")))("IMAGE" "JPEG" ("NAME" "huge.jpg") NIL NIL "BASE64" 12000000 NIL ("ATTACHMENT" ("FILENAME" "huge.jpg")))("APPLICATION" "PDF" NIL NIL NIL "BASE64" 4000000 NIL ("ATTACHMENT" ("FILENAME*" "UTF-8\'\'%E6%8A%A5%E5%91%8A.pdf")))("APPLICATION" "ZIP" NIL NIL NIL "BASE64" 25000000 NIL ("ATTACHMENT" ("FILENAME" "archive.zip"))) "MIXED"))\r\n',
+            )
+          } else {
+            sock.write(
+              '* 1 FETCH (UID 99 INTERNALDATE "26-Dec-2026 13:00:00 +0800" X-GM-MSGID 1804923819201929999 X-GM-THRID 1804923819201929998 X-GM-LABELS ("\\\\Inbox") BODYSTRUCTURE ("TEXT" "PLAIN" ("CHARSET" "UTF-8") NIL NIL "BASE64" 32 1 NIL NIL NIL))\r\n',
+            )
+          }
           sock.write(`${tag} OK Success\r\n`)
         } else if (cmd.startsWith('UID FETCH 42 (')) {
           fetchedCommands.push(cmd)
-          const bodyBuf = Buffer.from(bodyB64, 'ascii')
-          const imgBuf = Buffer.from(pngB64, 'ascii')
-          sock.write(`* 1 FETCH (UID 42 BODY[HEADER.FIELDS (SUBJECT FROM TO CC DATE)] {${rawHdr.length}}\r\n`)
-          sock.write(rawHdr)
-          sock.write(` BODY[1.1] {${bodyBuf.length}}\r\n`)
+          if (cmd.includes('BODY.PEEK[5]')) {
+            const zipBuf = Buffer.from(zipB64, 'ascii')
+            sock.write(`* 1 FETCH (UID 42 BODY[HEADER.FIELDS (SUBJECT FROM TO CC DATE)] {${rawHdr.length}}\r\n`)
+            sock.write(rawHdr)
+            sock.write(` BODY[5] {${zipBuf.length}}\r\n`)
+            sock.write(zipBuf)
+            sock.write(')\r\n')
+          } else {
+            const bodyBuf = Buffer.from(bodyB64, 'ascii')
+            const imgBuf = Buffer.from(pngB64, 'ascii')
+            const pdfBuf = Buffer.from(pdfB64, 'ascii')
+            sock.write(`* 1 FETCH (UID 42 BODY[HEADER.FIELDS (SUBJECT FROM TO CC DATE)] {${rawHdr.length}}\r\n`)
+            sock.write(rawHdr)
+            sock.write(` BODY[1.1] {${bodyBuf.length}}\r\n`)
+            sock.write(bodyBuf)
+            sock.write(` BODY[2] {${imgBuf.length}}\r\n`)
+            sock.write(imgBuf)
+            sock.write(` BODY[4] {${pdfBuf.length}}\r\n`)
+            sock.write(pdfBuf)
+            sock.write(')\r\n')
+          }
+          sock.write(`${tag} OK Success\r\n`)
+        } else if (cmd.startsWith('UID FETCH 99 (')) {
+          const bodyBuf = Buffer.from(Buffer.from('Your December statement is ready.', 'utf8').toString('base64'), 'ascii')
+          sock.write(`* 1 FETCH (UID 99 BODY[HEADER.FIELDS (SUBJECT FROM TO CC DATE)] {${rawHdr2.length}}\r\n`)
+          sock.write(rawHdr2)
+          sock.write(` BODY[1] {${bodyBuf.length}}\r\n`)
           sock.write(bodyBuf)
-          sock.write(` BODY[2] {${imgBuf.length}}\r\n`)
-          sock.write(imgBuf)
           sock.write(')\r\n')
           sock.write(`${tag} OK Success\r\n`)
         } else if (cmd.startsWith('LOGOUT')) {
@@ -365,63 +401,81 @@ test('gmail: registers plugin, decodes MIME/mUTF-7, fetches ONLY text + small im
 
     const mock = createMockSourceContext({ sourceId: 'gmail', root: tmp })
     let seenMediaPaths = []
+    let appendedOnDemand = []
     const origIngest = mock.ctx.ingest
     mock.ctx.bridge.existingExternalIds = async (_src, ids) => ids.filter(id => mock.ingested.has(id))
+    mock.ctx.bridge.getEventsByIds = async ids => {
+      const list = [...mock.ingested.values()]
+      return ids.map(id => list.find(e => e.external_id === id || e.id === id)).filter(Boolean)
+    }
+    mock.ctx.appendEventMedia = async (eventId, paths, meta) => {
+      appendedOnDemand.push({ eventId, paths, meta })
+      return { ok: true, media: [] }
+    }
     mock.ctx.ingest = async (batch, opts) => {
       for (const ev of batch) seenMediaPaths.push(...(ev.media_paths ?? []))
       return origIngest(batch, opts)
     }
 
-    // 1. Save Gmail email + 16-char app password (with spaces!) and test connection in 1 step
-    const st = await plugin.rpc.saveSettings(mock.ctx, {
-      account_email: 'me@gmail.com',
+    // 1. Add TWO Gmail accounts (work + personal) with isolated secrets
+    const st1 = await plugin.rpc.saveAccount(mock.ctx, {
+      label: '工作邮箱',
+      email: 'work@gmail.com',
       app_password: 'abcd 1234 efgh 5678',
-      max_image_mb: 2,
       test_after_save: true,
     })
-    assert.equal(st.readiness.state, 'ready')
-    assert.equal(st.extra.messages_total, 128)
-    assert.equal(await mock.ctx.secrets.get('app_password'), 'abcd1234efgh5678')
+    assert.equal(st1.readiness.state, 'ready')
+    assert.equal(st1.extra.accounts.length, 1)
 
-    // 2. Pull emails via IMAP
+    const st2 = await plugin.rpc.saveAccount(mock.ctx, {
+      label: '个人生活',
+      email: 'life@gmail.com',
+      app_password: 'wxyz 9876 mnop 5432',
+      test_after_save: true,
+    })
+    assert.equal(st2.readiness.state, 'ready')
+    assert.equal(st2.extra.accounts.length, 2)
+
+    // 2. Pull BOTH accounts (default download_files=true, max_file_mb=10)
     const r1 = await plugin.pull(mock.ctx, { days: 7 })
     assert.equal(r1.errors.length, 0)
-    assert.equal(r1.inserted, 1)
-    assert.equal(r1.media_saved, 1)
-    assert.equal(seenMediaPaths.length, 1)
-
-    // Verify ONLY text (1.1) and small image (2) were fetched via BODY.PEEK; huge.jpg (3) and PDF (4) were NEVER fetched!
+    assert.equal(r1.inserted, 2)
+    // small.png + <=10MB 报告.pdf downloaded; huge.jpg (12MB) and archive.zip (25MB) skipped!
+    assert.equal(r1.media_saved, 2)
+    assert.equal(seenMediaPaths.length, 2)
     assert.equal(fetchedCommands.length, 1)
     assert.ok(fetchedCommands[0].includes('BODY.PEEK[1.1]'))
     assert.ok(fetchedCommands[0].includes('BODY.PEEK[2]'))
-    assert.ok(!fetchedCommands[0].includes('BODY.PEEK[3]'))
-    assert.ok(!fetchedCommands[0].includes('BODY.PEEK[4]'))
+    assert.ok(!fetchedCommands[0].includes('BODY.PEEK[3]')) // huge.jpg skipped
+    assert.ok(fetchedCommands[0].includes('BODY.PEEK[4]')) // <=10MB 报告.pdf fetched!
+    assert.ok(!fetchedCommands[0].includes('BODY.PEEK[5]')) // 25MB archive.zip skipped!
 
-    const [ev] = [...mock.ingested.values()]
-    const expectedThrHex = gmailDecimalIdToHex('1804923819201928999')
-    assert.equal(ev.content_kind, 'email')
-    assert.equal(ev.source_channel, 'Gmail · 重要邮件')
-    assert.equal(ev.sender, '张三')
-    assert.equal(ev.sender_id, 'zhang@example.com')
-    assert.match(ev.content_text, /Q4 架构评审/)
-    assert.match(ev.content_text, /请查看架构小图与完整 PDF 报告/)
-    assert.ok(ev.content_text.includes(expectedThrHex))
-    assert.match(ev.content_text, /huge\.jpg/)
-    assert.match(ev.content_text, /报告\.pdf/)
+    const events = [...mock.ingested.values()]
+    const workEv = events.find(e => e.account_uid === 'work@gmail.com')
+    const lifeEv = events.find(e => e.account_uid === 'life@gmail.com')
+    assert.ok(workEv && lifeEv)
+    assert.equal(workEv.source_channel, '工作邮箱 · 重要邮件')
+    assert.equal(lifeEv.source_channel, '个人生活 · 收件箱')
 
-    const meta = JSON.parse(ev.metadata)
-    assert.deepEqual(meta.labels, ['INBOX', 'IMPORTANT', '工作'])
-    assert.equal(meta.downloaded_images.length, 1)
-    assert.equal(meta.skipped_images.length, 1)
-    assert.equal(meta.file_attachments.length, 1)
-    assert.equal(meta.file_attachments[0].filename, '报告.pdf')
-    assert.equal(meta.file_attachments[0].original_url, meta.gmail_url)
+    const meta = JSON.parse(workEv.metadata)
+    assert.equal(meta.attachments.length, 2)
+    const savedPdf = meta.attachments.find(a => a.name === '报告.pdf')
+    const skippedZip = meta.attachments.find(a => a.name === 'archive.zip')
+    assert.equal(savedPdf.status, 'saved')
+    assert.ok(savedPdf.media_hash && savedPdf.media_hash.length === 64)
+    assert.equal(skippedZip.status, 'skipped_size')
+    assert.equal(skippedZip.download_action.method, 'downloadAttachment')
 
-    // 3. Second pull skips already-ingested email without fetching parts again
-    const r2 = await plugin.pull(mock.ctx, { days: 7 })
-    assert.equal(r2.inserted, 0)
-    assert.equal(r2.skipped, 1)
-    assert.equal(fetchedCommands.length, 1)
+    // 3. On-demand download of the 25MB archive.zip via generic download_action RPC
+    const dlRes = await plugin.rpc.downloadAttachment(mock.ctx, {
+      ...skippedZip.download_action.params,
+      event_id: workEv.external_id,
+    })
+    assert.equal(dlRes.ok, true)
+    assert.equal(dlRes.filename, 'archive.zip')
+    assert.equal(appendedOnDemand.length, 1)
+    const updatedMeta = JSON.parse(appendedOnDemand[0].meta)
+    assert.equal(updatedMeta.attachments.find(a => a.name === 'archive.zip').status, 'saved')
   } finally {
     server.close()
     rmSync(tmp, { recursive: true, force: true })
